@@ -1,0 +1,69 @@
+# Kontrak integrasi mobile v1
+
+Dokumen ini menjelaskan perilaku aplikasi Flutter. Endpoint mengikuti usulan PRD. Bentuk respons, filter, status broker dan operasi hapus di bawah merupakan kontrak kerja yang perlu dicocokkan dengan implementasi server tim. Pengujian memakai server lokal sementara yang hanya berjalan dalam tes.
+
+## Transport dan kepemilikan
+
+- Berikan URL dasar server, misalnya `https://api.contoh.id`. Klien menambahkan `/v1`. Gunakan HTTPS dan WSS dengan sertifikat valid. Hanya debug mengizinkan HTTP/WS pada `localhost`, `127.0.0.1`, dan `10.0.2.2`. Untuk emulator Android, alamat terakhir mengarah ke komputer pengembang.
+- Jika token terisi, header `Authorization: Bearer <token>` dipakai di REST dan saat membuka WebSocket. REST tidak mengikuti pengalihan. Server memeriksa hak akses perangkat untuk setiap operasi dan sesi. URL dasar tidak boleh berisi kredensial, query atau fragmen.
+- Collector berlangganan ke broker, mengabaikan pesan retained, memberi waktu UTC pada penerimaan, memisahkan sumber dan merekam data ke PostgreSQL. HP hanya memulai atau mengakhiri sesi logis. Pengambilan sampel dan kendali aktuator tetap milik firmware. Jangan menambahkan subscriber mobile untuk menulis ulang data.
+- Perangkat dan sesi menggunakan ID sepanjang 1–96 karakter yang cocok dengan `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$`. Waktu yang dikirim server harus memiliki zona eksplisit. Aplikasi menampilkan waktu lokal dan mengekspor UTC.
+
+## Operasi yang dipanggil
+
+| Metode | URL dan isi | Hasil sukses |
+|---|---|---|
+| GET | `/v1/telemetry/latest?device_id=aura-001` | Satu objek V3 atau 204 ketika belum ada sampel |
+| WS | `/v1/telemetry/live?device_id=aura-001` | Satu objek JSON per pesan teks, termasuk status koneksi opsional |
+| GET | `/v1/sessions?device_id=aura-001` | Array sesi atau `{"items":[...]}`, termasuk sesi aktif |
+| POST | `/v1/sessions` dengan `{"device_id":"aura-001","source":"hardware"}` | Satu sesi dengan `ended_at` null |
+| PATCH | `/v1/sessions/rec-01` dengan `{"device_id":"aura-001","status":"ended"}` | 200 atau 204, kemudian daftar dimuat ulang |
+| GET | `/v1/sessions/rec-01?device_id=aura-001` | Satu sesi dengan seluruh pembacaan dalam `readings` |
+| DELETE | `/v1/sessions/rec-01?device_id=aura-001` | 200 atau 204 setelah konfirmasi pengguna |
+| POST | `/v1/assistant` dengan `{"device_id":"aura-001","session_id":"rec-01","intent":"summary","consent":true}` | `{"answer":"…"}`, teks tidak kosong |
+
+Server perlu membatasi satu sesi aktif per perangkat, mengembalikan 409 untuk konflik, dan mencegah pencampuran sumber selama satu sesi. Klien mengenali 401/403 untuk masalah token dan 404 untuk sumber yang tidak ditemukan. Belum ada paginasi. Detail diambil lengkap untuk ekspor CSV. Asisten juga menerima `grounding`. Tampilkan label simulasi dan status model dalam ringkasan server. Jangan kirim token perangkat, identitas pribadi atau deret mentah ke model bahasa. Persetujuan berlaku untuk satu permintaan.
+
+## Contoh sesi lengkap
+
+Contoh fiktif ini menunjukkan bentuk pesan. Gunakan waktu baru yang disinkronkan saat menguji stream. Objek pertama di `readings` juga merupakan contoh respons `latest` dan pesan WebSocket.
+
+```json
+{
+  "session_id": "rec-01",
+  "device_id": "aura-001",
+  "source": "hardware",
+  "model_status": "demo",
+  "started_at": "2026-12-23T02:10:00Z",
+  "ended_at": "2026-12-23T02:10:02Z",
+  "reading_count": 1,
+  "readings": [
+    {
+      "device_id": "aura-001",
+      "data_source": "hardware",
+      "model_status": "demo",
+      "received_at": "2026-12-23T02:10:01Z",
+      "finger_contact": true,
+      "bpm": 78,
+      "spo2": 98,
+      "breath_hum": 65.2,
+      "bme_temp": 30.5,
+      "handler_status": "NORMAL",
+      "ai_prediction": "Normal_Active",
+      "ai_confidence": null,
+      "broker_connected": true
+    }
+  ]
+}
+```
+
+## Rincian V3
+
+- Wajib ada `bpm`, `spo2`, `breath_hum` berupa angka dan `finger_contact` berupa boolean. Alias lama `wristband_worn` dan `room_temp` tetap diterima. BPM harus nonnegatif. SpO₂ dan kelembapan harus dalam 0–100. Kelembapan napas menunjukkan persentase kelembapan, bukan laju napas.
+- Jika kontak hilang atau biometrik bernilai nol, aplikasi mengosongkan nilai terkait dan memutus tren. CSV mempertahankan angka mentah dan flag kontak. Confidence yang valid berada di 0–1. Prediksi yang dikenali adalah `Normal_Active`, `Acute_Panic` dan `Recovery`.
+- Handler yang dikenali adalah `NO_CONTACT`, `WARMING_UP`, `NORMAL`, `PENDING_PANIC`, `CONFIRMED_PANIC` dan `DOUBTFUL_PANIC`. Nilai lain dipetakan ke `UNKNOWN`. Tawaran panduan terkait deteksi memerlukan handler terkonfirmasi dan data valid yang masih baru.
+- Kirim `data_source` bernilai `hardware` atau `simulation`. Sumber lain berlabel tidak dikenal dan tidak dapat memulai sesi. Kirim `model_status` bernilai `real` hanya bila tim telah memverifikasi model hardware. Default adalah `demo`.
+- `received_at` wajib untuk snapshot REST dan riwayat. Untuk kompatibilitas pesan live tanpa timestamp memakai waktu penerimaan HP. Selalu sertakan timestamp asli di server agar deteksi data lama dan deduplikasi bekerja. Pesan lama, duplikat, retained, perangkat lain, atau waktu lebih dari 5 detik di masa depan tidak ditambahkan ke grafik.
+- Status broker dapat dikirim terpisah sebagai `{"type":"connection","broker_connected":false}`. Setelah lebih dari 10 detik tanpa pembacaan, UI menandai data tertunda. Saat koneksi jaringan terputus, klien mencoba ulang dengan jeda 1, 2, 4, 8, 16, lalu maksimal 30 detik. Buffer menampung 600 pembacaan. Stream disambungkan setelah GET latest berhasil, termasuk respons 204.
+
+Contoh yang dapat dieksekusi tersedia dalam [test/api_test.dart](../test/api_test.dart). Untuk mengubah bentuk request atau respons, edit [gateway.dart](../lib/data/gateway.dart) dan [models.dart](../lib/data/models.dart) serta sesuaikan tesnya.
