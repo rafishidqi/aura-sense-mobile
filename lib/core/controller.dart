@@ -18,12 +18,15 @@ class AuraController extends ChangeNotifier {
     : now = clock ?? DateTime.now;
   Settings config = const Settings();
   bool ready = false, setup = false, busy = false, loadingHistory = false;
+  bool historyCached = false;
   bool? broker;
   String? fault, historyError;
   String model = 'demo';
   LinkState link = LinkState.offline;
   List<Reading> live = [];
   List<Session> history = [];
+  List<Session> _cachedHistory = [];
+  Future<void> _cacheWrites = Future.value();
   Session? active;
   Demo demo = Demo();
   int rejected = 0;
@@ -44,6 +47,8 @@ class AuraController extends ChangeNotifier {
 
   bool get fresh =>
       !stale && last != null && link == LinkState.connected && broker != false;
+  bool get confirmedUncertain =>
+      last?.handler == 'CONFIRMED_PANIC' && (!fresh || !last!.canPredict);
   bool get simulated => config.simulation || last?.source == 'simulation';
   String get label => config.simulation
       ? 'SIMULASI'
@@ -139,6 +144,8 @@ class AuraController extends ChangeNotifier {
     _retry = 0;
     live = [];
     history = [];
+    _cachedHistory = [];
+    historyCached = false;
     broker = null;
     model = 'demo';
     rejected = 0;
@@ -190,9 +197,7 @@ class AuraController extends ChangeNotifier {
       if (metadata['broker_connected'] is bool) {
         broker = metadata['broker_connected'];
       }
-      model = metadata['model_status'] == 'real' && r.source == 'hardware'
-          ? 'real'
-          : 'demo';
+      model = r.model;
     }
     if (previous != null && previous.source != r.source) {
       live = [];
@@ -220,9 +225,9 @@ class AuraController extends ChangeNotifier {
         emit();
         return;
       }
-      final r = Reading.parse(raw, requireTime: snapshot);
+      final r = Reading.parse(raw, requireTime: !config.simulation || snapshot);
       if (r == null) throw const FormatException();
-      if (r.device.isNotEmpty && r.device != config.device) {
+      if (!config.simulation && r.device != config.device) {
         throw const FormatException();
       }
       accept(r, notify: !snapshot, metadata: raw);
@@ -284,6 +289,7 @@ class AuraController extends ChangeNotifier {
       link = LinkState.connected;
       fault = null;
       emit();
+      if (!loadingHistory && historyError != null) unawaited(reload());
       socket.stream.listen(
         (data) {
           if (current()) {
@@ -296,26 +302,129 @@ class AuraController extends ChangeNotifier {
         cancelOnError: true,
       );
     } catch (e) {
+      if (current() && accessDenied(e)) {
+        _historyEpoch++;
+        loadingHistory = false;
+        _cachedHistory = [];
+        history = [];
+        historyCached = false;
+        historyError = explain(e);
+        unawaited(_saveCache(config));
+      }
       fail(DioExceptionForUi(explain(e)));
+    }
+  }
+
+  Future<void> _saveCache(Settings scope) {
+    final snapshot = List<Session>.of(_cachedHistory);
+    _cacheWrites = _cacheWrites.then((_) async {
+      try {
+        await vault.writeHistory(scope, snapshot);
+      } catch (_) {
+        // An outdated on-disk snapshot should not survive a failed update.
+        try {
+          await vault.writeHistory(scope, []);
+        } catch (_) {
+          // Server history remains available if local storage is unavailable.
+        }
+      }
+    });
+    return _cacheWrites;
+  }
+
+  Future<List<Session>> _readCache(Settings scope) async {
+    await _cacheWrites;
+    try {
+      return await vault.readHistory(scope);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  void _remember(Session session) {
+    if (session.end == null) return;
+    _cachedHistory = [
+      session,
+      ..._cachedHistory.where((s) => s.id != session.id),
+    ]..sort((a, b) => b.start.compareTo(a.start));
+    _cachedHistory = _cachedHistory.take(50).toList();
+  }
+
+  Future<void> _prefetchDetails(Api client, Settings scope, int ticket) async {
+    for (final summary in List<Session>.of(_cachedHistory.take(6))) {
+      if (_disposed || ticket != _historyEpoch) return;
+      if (summary.hasCompleteReadings) continue;
+      try {
+        final detail = await client.detail(summary.id);
+        if (_disposed || ticket != _historyEpoch) return;
+        if (detail.end != null && detail.sameVersion(summary)) {
+          _remember(detail);
+          await _saveCache(scope);
+        }
+      } catch (e) {
+        if (!_disposed && ticket == _historyEpoch && accessDenied(e)) {
+          _historyEpoch++;
+          loadingHistory = false;
+          _cachedHistory = [];
+          history = [];
+          historyCached = false;
+          historyError = explain(e);
+          await _saveCache(scope);
+          emit();
+        }
+        return;
+      }
     }
   }
 
   Future<void> reload() async {
     final ticket = ++_historyEpoch;
+    final scope = config;
+    final client = api;
     loadingHistory = true;
     historyError = null;
     emit();
     try {
-      final items = config.simulation
+      if (!scope.simulation && _cachedHistory.isEmpty) {
+        final saved = await _readCache(scope);
+        if (_disposed || ticket != _historyEpoch) return;
+        _cachedHistory = saved;
+      }
+      final items = scope.simulation
           ? await vault.demos()
-          : await api!.history();
+          : await client!.history();
       if (_disposed || ticket != _historyEpoch) return;
       history = items;
-      if (!config.simulation) {
+      historyCached = false;
+      if (!scope.simulation) {
         active = items.where((s) => s.end == null).firstOrNull;
+        final previous = {for (final s in _cachedHistory) s.id: s};
+        _cachedHistory = [
+          for (final summary in items.where((s) => s.end != null).take(50))
+            if (previous[summary.id]?.sameVersion(summary) == true)
+              previous[summary.id]!
+            else
+              summary,
+        ];
+        await _saveCache(scope);
+        if (!_disposed && ticket == _historyEpoch) {
+          unawaited(_prefetchDetails(client!, scope, ticket));
+        }
       }
     } catch (e) {
-      if (ticket == _historyEpoch) historyError = explain(e);
+      if (_disposed || ticket != _historyEpoch) return;
+      historyError = explain(e);
+      if (!scope.simulation && accessDenied(e)) {
+        history = [];
+        _cachedHistory = [];
+        historyCached = false;
+        await _saveCache(scope);
+      } else if (!scope.simulation && offlineCacheAllowed(e)) {
+        history = _cachedHistory
+            .map((s) => s.copy(cached: true, summary: true))
+            .toList();
+        historyCached = history.isNotEmpty;
+      }
     } finally {
       if (ticket == _historyEpoch) {
         loadingHistory = false;
@@ -367,16 +476,72 @@ class AuraController extends ChangeNotifier {
     }
   }
 
-  Future<Session> detail(Session s) async =>
-      config.simulation ? s : await api!.detail(s.id);
+  Future<Session> detail(Session s) async {
+    if (config.simulation) return s;
+    final scope = config, ticket = _historyEpoch, generation = _generation;
+    try {
+      final detail = await api!.detail(s.id);
+      if (!_disposed && ticket == _historyEpoch && detail.end != null) {
+        _remember(detail);
+        await _saveCache(scope);
+      }
+      return detail;
+    } catch (e) {
+      if (_disposed || generation != _generation) rethrow;
+      if (accessDenied(e) || missingSession(e)) {
+        _historyEpoch++;
+        loadingHistory = false;
+        _cachedHistory = accessDenied(e)
+            ? []
+            : _cachedHistory.where((item) => item.id != s.id).toList();
+        history = accessDenied(e)
+            ? []
+            : history.where((item) => item.id != s.id).toList();
+        if (accessDenied(e)) {
+          historyCached = false;
+          historyError = explain(e);
+        }
+        await _saveCache(scope);
+        emit();
+      } else if (offlineCacheAllowed(e) && s.end != null) {
+        final cached = _cachedHistory
+            .where((item) => item.id == s.id && item.device == scope.device)
+            .firstOrNull;
+        if (cached != null) return cached.copy(cached: true);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> remove(Session s) async {
+    final generation = _generation, scope = config;
     final updated = history.where((e) => e.id != s.id).toList();
     if (config.simulation) {
       await vault.writeDemos(updated);
     } else {
+      _historyEpoch++;
+      loadingHistory = false;
       await api!.delete(s.id);
+      if (_disposed || generation != _generation) return;
+      _cachedHistory = _cachedHistory.where((e) => e.id != s.id).toList();
+      await _saveCache(scope);
     }
-    history = updated;
+    if (_disposed || generation != _generation) return;
+    history = config.simulation
+        ? updated
+        : history.where((e) => e.id != s.id).toList();
+    emit();
+  }
+
+  Future<void> clearHistoryCache() async {
+    final scope = config;
+    _historyEpoch++;
+    loadingHistory = false;
+    _cachedHistory = [];
+    if (historyCached) history = [];
+    historyCached = false;
+    await _cacheWrites;
+    await vault.writeHistory(scope, []);
     emit();
   }
 

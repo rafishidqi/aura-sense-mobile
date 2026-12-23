@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from threading import RLock
 from uuid import uuid4
 
@@ -123,6 +123,21 @@ class Store:
     def latest(self, device):
         with self.transaction(device) as db:
             return self._latest(db, device)
+
+    def live_context(self, device):
+        now = utc_now()
+        with self.transaction(device) as db:
+            rows = list(db.scalars(select(readings.c.payload).where(
+                readings.c.device_id == device,
+                readings.c.received_at >= now - timedelta(seconds=60),
+            ).order_by(readings.c.received_at.desc(), readings.c.id.desc()).limit(60)))
+        if not rows or datetime.fromisoformat(rows[0]['received_at']) < now - timedelta(seconds=10):
+            raise Conflict('Live data unavailable or stale')
+        source = rows[0]['data_source']
+        rows = [row for row in reversed(rows) if row['data_source'] == source]
+        model = 'real' if source == 'hardware' and all(row['model_status'] == 'real' for row in rows) else 'demo'
+        return {'source': source, 'model_status': model, 'readings': rows,
+                'started_at': rows[0]['received_at'], 'ended_at': rows[-1]['received_at']}
 
     def start(self, device, source):
         with self.transaction(device) as db:

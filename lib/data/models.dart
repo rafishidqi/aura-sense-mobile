@@ -149,6 +149,7 @@ class Settings {
 class Reading {
   final DateTime at;
   final String device, source, handler;
+  final String model;
   final String? prediction;
   final double bpm, spo2, humidity;
   final double? confidence, temp;
@@ -165,6 +166,7 @@ class Reading {
     required this.confidence,
     required this.temp,
     required this.contact,
+    this.model = 'demo',
   });
   static Reading? parse(
     Object? raw, {
@@ -181,6 +183,11 @@ class Reading {
     final c = raw.containsKey('finger_contact')
         ? raw['finger_contact']
         : raw['wristband_worn'];
+    if (raw.containsKey('finger_contact') &&
+        raw.containsKey('wristband_worn') &&
+        raw['finger_contact'] != raw['wristband_worn']) {
+      return null;
+    }
     if (b == null ||
         b < 0 ||
         s == null ||
@@ -200,10 +207,16 @@ class Reading {
     final a = number(raw['ai_confidence']);
     final id = raw['device_id'];
     if (id != null && (id is! String || !validId(id))) return null;
+    final source = origin(
+      raw['data_source'] is String ? raw['data_source'] : null,
+    );
     return Reading(
       at: parsed ?? (now ?? DateTime.now()).toUtc(),
       device: id ?? '',
-      source: origin(raw['data_source'] is String ? raw['data_source'] : null),
+      source: source,
+      model: source == 'hardware' && raw['model_status'] == 'real'
+          ? 'real'
+          : 'demo',
       handler: handlers.contains(raw['handler_status'])
           ? raw['handler_status']
           : 'UNKNOWN',
@@ -220,12 +233,17 @@ class Reading {
   }
 
   bool get hasContact => contact && handler != 'NO_CONTACT';
+  bool get validBiometrics => hasContact && bpm > 0 && spo2 > 0;
+  // Firmware has no BME validity flag. A zero humidity/temperature pair
+  // may be the firmware's sentinel for an unsuccessful BME read.
+  bool get humidityAvailable =>
+      source != 'hardware' || humidity != 0 || (temp != null && temp != 0);
   bool get canPredict =>
-      hasContact && handler != 'WARMING_UP' && bpm > 0 && spo2 > 0;
+      validBiometrics && handler != 'WARMING_UP' && humidityAvailable;
   double? value(int index) => switch (index) {
     0 => hasContact && bpm > 0 ? bpm : null,
     1 => hasContact && spo2 > 0 ? spo2 : null,
-    _ => humidity,
+    _ => humidityAvailable ? humidity : null,
   };
   Mood get mood {
     if (!hasContact) return Mood.contact;
@@ -256,6 +274,7 @@ class Reading {
     'bme_temp': temp,
     'ai_prediction': prediction,
     'ai_confidence': confidence,
+    'model_status': model,
   };
 }
 
@@ -319,6 +338,7 @@ class Session {
   final DateTime? end;
   final List<Reading> readings;
   final int? total;
+  final bool cached;
   Session({
     required this.id,
     required this.device,
@@ -327,9 +347,30 @@ class Session {
     required this.start,
     this.end,
     this.total,
+    this.cached = false,
     List<Reading>? readings,
   }) : readings = readings ?? [];
   int get count => total ?? readings.length;
+  bool get hasCompleteReadings => readings.length == count;
+  Session copy({bool? cached, bool summary = false}) => Session(
+    id: id,
+    device: device,
+    source: source,
+    model: model,
+    start: start,
+    end: end,
+    total: count,
+    readings: summary ? [] : readings,
+    cached: cached ?? this.cached,
+  );
+  bool sameVersion(Session other) =>
+      id == other.id &&
+      device == other.device &&
+      source == other.source &&
+      model == other.model &&
+      start == other.start &&
+      end == other.end &&
+      count == other.count;
   Session finish(DateTime t) => Session(
     id: id,
     device: device,
@@ -374,7 +415,9 @@ class Session {
       id: id,
       device: device,
       source: source,
-      model: j['model_status'] == 'real' ? 'real' : 'demo',
+      model: source == 'hardware' && j['model_status'] == 'real'
+          ? 'real'
+          : 'demo',
       start: start,
       end: stop,
       total: n,
@@ -393,7 +436,7 @@ class Session {
   };
   String csv() {
     final out = StringBuffer(
-      'session_id,received_at,device_id,data_source,handler_status,finger_contact,bpm,spo2,breath_hum,bme_temp,ai_prediction,ai_confidence\r\n',
+      'session_id,received_at,device_id,data_source,handler_status,finger_contact,bpm,spo2,breath_hum,bme_temp,ai_prediction,ai_confidence,model_status\r\n',
     );
     for (final r in readings) {
       // All string values are strict identifiers, enum values or ISO timestamps.
@@ -403,15 +446,16 @@ class Session {
   }
 }
 
+const breathCycleSeconds = 10;
+
 ({String label, int left, double progress}) breathPhase(Duration elapsed) {
-  final x = elapsed.inMilliseconds % 14000;
+  final x = elapsed.inMilliseconds % (breathCycleSeconds * 1000);
   if (x < 4000) {
     return (label: 'Tarik napas', left: 4 - x ~/ 1000, progress: x / 4000);
   }
-  if (x < 8000) return (label: 'Tahan', left: 8 - x ~/ 1000, progress: 1);
   return (
     label: 'Embuskan',
-    left: 14 - x ~/ 1000,
-    progress: (14000 - x) / 6000,
+    left: breathCycleSeconds - x ~/ 1000,
+    progress: (breathCycleSeconds * 1000 - x) / 6000,
   );
 }

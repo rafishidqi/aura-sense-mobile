@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -34,7 +35,14 @@ String explain(Object e) {
     return switch (e.response?.statusCode) {
       401 || 403 => 'Token ditolak. Periksa izin perangkat.',
       404 => 'Perangkat, sesi, atau endpoint tidak ditemukan.',
-      409 => 'Sesi berubah. Muat ulang riwayat.',
+      409 =>
+        e.requestOptions.path == '/v1/assistant'
+            ? 'Data untuk asisten belum tersedia atau sudah tertunda.'
+            : 'Sesi berubah. Muat ulang riwayat.',
+      503 when e.requestOptions.path == '/v1/assistant' =>
+        'Gemini belum dikonfigurasi di backend.',
+      502 when e.requestOptions.path == '/v1/assistant' =>
+        'Asisten Gemini sedang tidak tersedia. Coba lagi nanti.',
       _ => 'Server belum bisa dihubungi. Periksa URL dan jaringan.',
     };
   }
@@ -46,6 +54,24 @@ String explain(Object e) {
   }
   return 'Operasi gagal. Coba hubungkan ulang.';
 }
+
+bool accessDenied(Object error) =>
+    error is DioException && [401, 403].contains(error.response?.statusCode);
+
+bool missingSession(Object error) =>
+    error is DioException && error.response?.statusCode == 404;
+
+bool offlineCacheAllowed(Object error) =>
+    error is DioException &&
+    (error.response?.statusCode != null
+        ? error.response!.statusCode! >= 500
+        : const {
+            DioExceptionType.connectionError,
+            DioExceptionType.connectionTimeout,
+            DioExceptionType.sendTimeout,
+            DioExceptionType.receiveTimeout,
+            DioExceptionType.unknown,
+          }.contains(error.type));
 
 class Vault {
   final _storage = const FlutterSecureStorage();
@@ -68,6 +94,43 @@ class Vault {
     key: 'simulations',
     value: jsonEncode(data.map((e) => e.toJson()).toList()),
   );
+
+  String historyKey(Settings s) =>
+      'history-${sha256.convert(utf8.encode(jsonEncode([s.url.replaceFirst(RegExp(r'/+$'), ''), s.device, s.token])))}';
+
+  Future<List<Session>> readHistory(Settings s) async {
+    final raw = await _storage.read(key: historyKey(s));
+    if (raw == null) return [];
+    return [
+      for (final item in jsonDecode(raw)) Session.fromJson(item),
+    ].where((item) => item.device == s.device && item.end != null).toList();
+  }
+
+  Future<void> writeHistory(Settings s, List<Session> data) async {
+    if (data.isEmpty) {
+      await _storage.delete(key: historyKey(s));
+      return;
+    }
+    // Bound encrypted local storage, especially on browsers. Keep summaries
+    // for large sessions so the full recording can be fetched when online.
+    var remainingBytes = 1024 * 1024;
+    final items = <Json>[];
+    for (final item
+        in data
+            .where((item) => item.end != null && item.device == s.device)
+            .take(50)) {
+      final detail = item.toJson();
+      final bytes = utf8.encode(jsonEncode(detail)).length;
+      if (item.hasCompleteReadings && bytes <= remainingBytes) {
+        items.add(detail);
+        remainingBytes -= bytes;
+      } else {
+        items.add(item.copy(summary: true).toJson());
+      }
+    }
+    await _storage.write(key: historyKey(s), value: jsonEncode(items));
+  }
+
   Future<bool> export(Session session) async {
     final name = 'aura-${session.id}.csv';
     final csv = session.csv();
@@ -176,9 +239,32 @@ class Api {
   }
 
   Future<String> ask(Session s, String intent) async {
+    return _ask({
+      ...query,
+      'session_id': s.id,
+      'intent': intent,
+      'consent': true,
+    });
+  }
+
+  Future<String> askContext({
+    Session? session,
+    required String intent,
+    String? question,
+  }) => _ask({
+    ...query,
+    'context': session == null ? 'live' : 'session',
+    if (session != null) 'session_id': session.id,
+    'intent': intent,
+    'question': ?question,
+    'consent': true,
+  });
+
+  Future<String> _ask(Json body) async {
     final result = await _dio.post(
       '/v1/assistant',
-      data: {...query, 'session_id': s.id, 'intent': intent, 'consent': true},
+      data: body,
+      options: Options(receiveTimeout: const Duration(seconds: 35)),
     );
     final text = result.data['answer'];
     if (text is! String || text.trim().isEmpty) throw const FormatException();

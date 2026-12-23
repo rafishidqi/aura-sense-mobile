@@ -40,11 +40,14 @@ def normalize(raw, device_id, data_source, model_status, received_at):
         raise ValueError('Payload identity does not match the configured source')
     bpm, spo2, humidity = (number(raw.get(key)) for key in ('bpm', 'spo2', 'breath_hum'))
     contact = raw.get('finger_contact', raw.get('wristband_worn'))
+    if 'finger_contact' in raw and 'wristband_worn' in raw and raw['finger_contact'] != raw['wristband_worn']:
+        raise ValueError('Conflicting finger contact aliases')
     if bpm is None or bpm < 0 or spo2 is None or not 0 <= spo2 <= 100 or humidity is None or not 0 <= humidity <= 100 or type(contact) is not bool:
         raise ValueError('Invalid sensor values or finger contact')
     handler, prediction = raw.get('handler_status'), raw.get('ai_prediction')
     confidence = number(raw.get('ai_confidence'))
     return {
+        **({'mode': 'active'} if raw.get('mode') == 'active' else {}),
         'device_id': device_id,
         'data_source': data_source,
         'model_status': model_status,

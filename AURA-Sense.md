@@ -2,7 +2,7 @@
 
 **AURA-Sense: SISTEM ASISTENSI DINI GEJALA SERANGAN PANIK BERBASIS EDGE AI DAN IoT DENGAN PANDUAN PERNAPASAN TAKTIL**
 
-![Dokumentasi AURA-Sense image1](assets/image1.jpeg)
+![Dokumentasi AURA-Sense image1](assets_md/image1.jpeg)
 
 > Catatan konversi: dokumen ini mempertahankan isi, angka, tabel, daftar pustaka, dan dokumentasi visual dari laporan Stage 3 terbaru. Bagian tambahan Stage 4 mencatat keputusan arsitektur proyek serta penyesuaian yang perlu dilakukan, tanpa mengubah status hasil uji Stage 3.
 
@@ -158,9 +158,9 @@ Sistem dirancang untuk mengklasifikasikan tiga kondisi fisiologis, yaitu Normal_
 | Teknologi | Peran | Status |
 |---|---|---|
 | Flutter / Dart | Aplikasi Android | Source v1.0 tersedia dan diuji secara lokal. |
-| FastAPI | API REST dan WebSocket bersama | Target pengembangan. |
-| PostgreSQL | Database bersama untuk pembacaan dan sesi | Target pengembangan. |
-| Collector MQTT | Menyimpan telemetri secara independen | Target pengembangan. |
+| FastAPI | API REST dan WebSocket bersama | Implementasi lokal tersedia di `backend/`. |
+| PostgreSQL | Database bersama untuk pembacaan dan sesi | Schema dan konfigurasi lokal tersedia. |
+| Collector MQTT | Menyimpan telemetri secara independen | Implementasi tersedia; integrasi broker dan firmware aktual masih perlu diuji. |
 
 ## 4. Dataset & Labeling
 
@@ -206,13 +206,13 @@ Prototipe AURA-Sense pada Stage 3 dirakit menggunakan breadboard tanpa casing da
 | LED RGB | GPIO26 untuk pin R, GPIO27 untuk pin G, GPIO14 untuk pin B melalui resistor pembatas arus; sesuaikan common anode/cathode. |
 | Penempatan sensor dan motor | MAX30102 dapat disentuh ujung jari; BME280 mengarah ke embusan napas; motor dipisah secara mekanis dari sensor optik. |
 
-![Dokumentasi AURA-Sense image2](assets/image2.jpeg)
+![Dokumentasi AURA-Sense image2](assets_md/image2.jpeg)
 
 *Gambar 1. Skema Rangkaian Elektronik AURA-Sense Menggunakan Proteus.*
 
 Perakitan rangkaian memperhatikan kesesuaian tegangan catu daya, penggunaan ground bersama, kestabilan koneksi antar komponen, serta keamanan sambungan kabel. Penempatan sensor dan aktuator juga mempertimbangkan potensi gangguan mekanis akibat getaran motor terhadap pembacaan sensor MAX30102. Aspek tersebut bertujuan untuk menjaga kestabilan akuisisi data fisiologis dan keandalan sistem selama pengoperasian prototipe.
 
-![Dokumentasi AURA-Sense image3](assets/image3.jpeg)
+![Dokumentasi AURA-Sense image3](assets_md/image3.jpeg)
 
 *Gambar 2. Implementasi Rangkaian dan Prototipe AURA-Sense.*
 
@@ -220,7 +220,7 @@ Skema rangkaian digital menggambarkan konfigurasi koneksi antara ESP32, sensor M
 
 ## 6. Alur Sistem
 
-![Dokumentasi AURA-Sense image4](assets/image4.png)
+![Dokumentasi AURA-Sense image4](assets_md/image4.png)
 
 *Gambar 3. Pipeline pelatihan dan inferensi lokal; dashboard tidak mengendalikan keputusan inti.*
 
@@ -246,7 +246,7 @@ Konfigurasi impulse yang digunakan ditampilkan pada tabel berikut.
 | Target / deployment | ESP32 DevKit V1 / Arduino Library |
 | Optimasi | Quantized INT8 / EON Compiler |
 
-![Dokumentasi AURA-Sense image5](assets/image5.png)
+![Dokumentasi AURA-Sense image5](assets_md/image5.png)
 
 *Gambar 4. Konfigurasi desain impulse pada Edge Impulse Studio.*
 
@@ -278,7 +278,7 @@ Normalisasi menggunakan faktor skala tetap agar masukan firmware konsisten denga
 
 Handler merupakan lapisan validasi output, bukan model klasifikasi berbasis aturan. Prediksi Acute_Panic dengan confidence minimal 60% dan data valid memulai status Pending_Panic selama 10 detik.
 
-![Dokumentasi AURA-Sense image6](assets/image6.png)
+![Dokumentasi AURA-Sense image6](assets_md/image6.png)
 
 *Gambar 5. Handler validasi kandidat baru; data tidak valid membatalkan proses otomatis.*
 
@@ -330,7 +330,7 @@ Pelatihan model klasifikasi tiga kelas dilakukan menggunakan Edge Impulse Studio
 | Inference time (profiling) | 1 ms | Waktu inferensi berdasarkan built-in profiling Edge Impulse menggunakan EON Compiler. |
 | Peak RAM / Flash | 1,4 KB / 15,4 KB | Estimasi kebutuhan memori model berdasarkan on-device profiling. |
 
-![Dokumentasi AURA-Sense image7](assets/image7.png)
+![Dokumentasi AURA-Sense image7](assets_md/image7.png)
 
 *Gambar 6. Hasil On-device Profiling Menggunakan EON Compiler*
 
@@ -342,7 +342,7 @@ Pelatihan model klasifikasi tiga kelas dilakukan menggunakan Edge Impulse Studio
 | Acute_Panic | 0% | 99,6% | 0,4% |
 | Recovery | 9,2% | 0% | 90,8% |
 
-![Dokumentasi AURA-Sense image8](assets/image8.png)
+![Dokumentasi AURA-Sense image8](assets_md/image8.png)
 
 *Gambar 7. Confusion Matrix Model Quantized (INT8).*
 
@@ -350,7 +350,7 @@ Berdasarkan hasil evaluasi pada validation set menggunakan model Quantized (INT8
 
 Hasil confusion matrix menunjukkan bahwa kelas Acute_Panic memiliki performa klasifikasi tertinggi, yaitu 99,6%, diikuti oleh Recovery sebesar 90,8% dan Normal_Active sebesar 90,3%. Confusion matrix menampilkan 0% kesalahan klasifikasi Normal_Active maupun Recovery sebagai Acute_Panic pada validation set. Hasil tersebut menunjukkan kemampuan model yang baik dalam membedakan pola fisiologis Acute_Panic dari kedua kelas lainnya pada data validasi.
 
-![Dokumentasi AURA-Sense image7](assets/image7.png)
+![Dokumentasi AURA-Sense image7](assets_md/image7.png)
 
 *Gambar 8. Visualisasi Distribusi Fitur dan Hasil Klasifikasi Model pada Data Explorer.*
 
@@ -379,11 +379,11 @@ Pengujian model Quantized INT8 dilakukan melalui Model Testing terhadap tiga fil
 | Recovery | 0% | 19,5% | 76,5% | 4,0% |
 | F1-score | 1,00 | 0,75 | 0,76 | — |
 
-![Dokumentasi AURA-Sense image9](assets/image9.png)
+![Dokumentasi AURA-Sense image9](assets_md/image9.png)
 
 *Gambar 9. Hasil Model Testing pada tiga file pengujian.*
 
-![Dokumentasi AURA-Sense image10](assets/image10.png)
+![Dokumentasi AURA-Sense image10](assets_md/image10.png)
 
 *Gambar 10. Metrik, confusion matrix dan Feature Explorer testing set.*
 
@@ -467,11 +467,11 @@ flowchart TD
 | Komponen | Status |
 |---|---|
 | ESP32, Edge AI, handler, aktuator, MQTT, dashboard Stage 3 | Hasil implementasi dan pengujian tercatat pada Bab 7–10 dan lampiran. |
-| Source mobile Flutter v1.0 | Source telah dibuat. 13 tes otomatis lulus, termasuk REST/WebSocket menggunakan server uji lokal. Build Android berhasil. Belum diuji dengan ESP32 fisik dan server produksi. |
-| FastAPI + collector MQTT + PostgreSQL | Arsitektur dan kontrak disepakati; implementasi backend sebenarnya dan integrasi perangkat masih perlu dilakukan. |
+| Source mobile Flutter | Build Android v1.0 sebelumnya berhasil. Revisi terbaru mencakup pola Rebalance 4–6, cache offline, asisten Gemini, dan preview Chrome. Sebanyak 16 tes otomatis Flutter lulus. Pengujian ESP32 fisik dan server produksi masih diperlukan. |
+| FastAPI + collector MQTT + PostgreSQL | Backend lokal tersedia, termasuk telemetri simulasi server dan riwayat sesi. Integrasi broker dan perangkat fisik masih perlu dilakukan. |
 | Adaptasi dashboard web ke API bersama | Direncanakan; belum dinyatakan selesai. |
 | Sinkronisasi history lintas platform | Target setelah backend dan adaptasi web terintegrasi. |
-| Gemini melalui backend | UI dan mekanisme persetujuan mobile tersedia; integrasi layanan nyata perlu diuji. |
+| Gemini melalui backend | Mobile menyediakan konteks live dan sesi selesai, grounding, ringkasan, pertanyaan pengguna serta persetujuan per permintaan. Penggunaan layanan nyata membutuhkan konfigurasi API key server dan pengujian. |
 
 ### 10.6 Kontrak Integrasi Mobile dan Web
 
@@ -488,7 +488,7 @@ Kontrak berikut mengikuti source Flutter yang telah dibuat dan masih perlu disep
 | `ai_confidence` | Angka 0–1 atau null jika belum tersedia. |
 | `bme_temp` | Angka opsional; alias lama `room_temp`. |
 | `device_id`, `data_source` | Identitas perangkat dan sumber `hardware` atau `simulation`. |
-| `received_at` | Timestamp UTC dari backend; wajib untuk snapshot dan riwayat. |
+| `received_at` | Timestamp UTC penerimaan backend; wajib untuk snapshot, stream WebSocket dan riwayat. |
 | `model_status` | Metadata backend: `demo` atau `real` bila versi model perangkat telah diverifikasi. |
 
 | Metode | Endpoint target | Fungsi |
@@ -500,18 +500,18 @@ Kontrak berikut mengikuti source Flutter yang telah dibuat dan masih perlu disep
 | GET | `/v1/sessions/{id}` | Ambil detail pembacaan sesi dan data untuk CSV. |
 | PATCH | `/v1/sessions/{id}` | Akhiri sesi. |
 | DELETE | `/v1/sessions/{id}` | Hapus riwayat dengan konfirmasi. |
-| POST | `/v1/assistant` | Ringkasan sesi atau grounding setelah persetujuan pengguna. |
+| POST | `/v1/assistant` | Ringkasan, grounding dan pertanyaan pengguna dengan konteks live atau sesi selesai setelah persetujuan. |
 
-Simpan data sesi, pembacaan dan status berdasarkan ID perangkat serta sumber di PostgreSQL. Gunakan autentikasi akses per perangkat, HTTPS/WSS, dan aturan retensi data. Rahasia database dan kunci Gemini hanya berada di server. Data simulasi lokal dapat disimpan terpisah melalui penyimpanan aman Flutter. Riwayat perangkat di mobile belum memiliki cache offline.
+Simpan data sesi, pembacaan dan status berdasarkan ID perangkat serta sumber di PostgreSQL. Gunakan autentikasi akses per perangkat, HTTPS/WSS, dan aturan retensi data. Rahasia database dan kunci Gemini hanya berada di server. Data simulasi lokal disimpan terpisah melalui Flutter Secure Storage. Mobile menyediakan cache offline terbatas untuk sesi server yang telah berhasil dimuat, dengan pemisahan URL, ID perangkat dan token akses.
 
 Aplikasi membatasi buffer live pada 600 sampel, menandai data lama setelah lebih dari 10 detik, mengosongkan biometrik tidak valid, mengabaikan duplikat dan melakukan reconnect dengan backoff. Status prediksi dan handler firmware harus dibedakan; aplikasi tidak mengambil keputusan klinis atau mengirim perintah aktuator fisik.
 
 ### 10.7 Penyesuaian Penting terhadap PRD dan Source Mobile
 
-Dokumen Stage 3 terbaru menetapkan pola aktuator **4 detik inhalasi + 6 detik ekshalasi, tanpa fase tahan napas**, sebagaimana Bab 7.4 dan 10.3. PRD Mobile dan source Flutter sebelumnya memakai pola 4/4/6. Untuk konsistensi produk, acuan pengembangan berikutnya adalah pola **4–6 (siklus 10 detik)** dari dokumen terbaru. Ini adalah catatan perubahan yang perlu diterapkan dan diuji, bukan perubahan kode yang sudah dilakukan.
+Dokumen Stage 3 terbaru menetapkan pola aktuator **4 detik inhalasi + 6 detik ekshalasi, tanpa fase tahan napas**, sebagaimana Bab 7.4 dan 10.3. Source Flutter dan PRD Mobile kini menggunakan pola **4–6 (siklus 10 detik)**. Verifikasi integrasi firmware tetap diperlukan.
 
-- Sesuaikan fungsi `breathPhase()` pada `lib/data/models.dart`, durasi siklus, label dan penghitungan jumlah siklus pada `lib/features/rebalance.dart`.
-- Perbarui tes fase pada `test/domain_test.dart` serta teks panduan, dokumentasi, dan PRD Mobile.
+- Fungsi `breathPhase()` pada `lib/data/models.dart`, durasi siklus, label dan penghitungan jumlah siklus pada `lib/features/rebalance.dart` mengikuti 4–6 detik.
+- Tes fase pada `test/domain_test.dart`, teks panduan dan PRD Mobile mengikuti siklus 10 detik.
 - Rebalance di HP tetap opsional. Kesamaan pola durasi belum berarti fase motor dan HP tersinkronisasi. Untuk sinkronisasi diperlukan data fase dan timestamp dari firmware.
 - Dokumen terbaru mencatat akurasi validasi 93,4% dan akurasi testing 82,74%, di bawah target 85%. Tidak boleh mengganti hasil testing dengan metrik validasi atau mengklaim ketepatan diagnosis.
 - Sebelum demo end-to-end Stage 4, uji kesesuaian payload perangkat, akurasi tampilan web/mobile dari data yang sama, penyimpanan sesi server, reconnect, kondisi tanpa kontak, serta kendala spiking sensor yang tercatat FAIL di Bab 9.
@@ -622,66 +622,66 @@ U.S. Food and Drug Administration. (n.d.). *Pulse oximeter basics*. <https://www
 
 ### LAMPIRAN A – Implementasi Hardware
 
-![A circuit board with wires Description automatically generated](assets/image11.jpeg)
+![A circuit board with wires Description automatically generated](assets_md/image11.jpeg)
 
 ### LAMPIRAN B – Mode Normal
 
-![A person holding a circuit board Description automatically generated](assets/image12.jpeg)
+![A person holding a circuit board Description automatically generated](assets_md/image12.jpeg)
 
 ### LAMPIRAN C – Mode Panic (LED hijau adalah indikator motor sedang bergetar)
 
-![A person holding a circuit board with wires Description automatically generated](assets/image13.jpeg)
+![A person holding a circuit board with wires Description automatically generated](assets_md/image13.jpeg)
 
 ### LAMPIRAN D – Mode Recovery
 
-![A person holding a circuit board with wires Description automatically generated](assets/image14.jpeg)
+![A person holding a circuit board with wires Description automatically generated](assets_md/image14.jpeg)
 
 ### LAMPIRAN E – Dashboard Normal
 
-![A screenshot of a computer Description automatically generated](assets/image15.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image15.jpeg)
 
 ### LAMPIRAN F – Dashboard Panic
 
-![A screenshot of a computer Description automatically generated](assets/image16.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image16.jpeg)
 
 ### LAMPIRAN G – Dashboard Recovery
 
-![A screenshot of a computer Description automatically generated](assets/image17.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image17.jpeg)
 
 ### LAMPIRAN H – Interaksi LLM
 
-![Dokumentasi AURA-Sense image18](assets/image18.png)
+![Dokumentasi AURA-Sense image18](assets_md/image18.png)
 
-![Dokumentasi AURA-Sense image19](assets/image19.png)
+![Dokumentasi AURA-Sense image19](assets_md/image19.png)
 
 ### LAMPIRAN I – Serial Monitor Normal
 
-![A screenshot of a computer Description automatically generated](assets/image20.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image20.jpeg)
 
 ### LAMPIRAN J – Serial Monitor Panic
 
-![A screenshot of a computer Description automatically generated](assets/image21.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image21.jpeg)
 
 ### LAMPIRAN K – Serial Monitor Recovery
 
-![A screenshot of a computer Description automatically generated](assets/image22.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image22.jpeg)
 
 ### LAMPIRAN L – Pengujian ESP32 Offline
 
-![A screenshot of a computer Description automatically generated](assets/image23.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image23.jpeg)
 
 ### LAMPIRAN M – Pengujian ESP32 & Laptop Offline
 
-![A screenshot of a computer Description automatically generated](assets/image24.jpeg)
+![A screenshot of a computer Description automatically generated](assets_md/image24.jpeg)
 
 ### LAMPIRAN N – Konfigurasi WiFi ESP32 (Website)
 
-![A screenshot of a login screen Description automatically generated](assets/image25.jpeg)
+![A screenshot of a login screen Description automatically generated](assets_md/image25.jpeg)
 
 ### LAMPIRAN O – Konfigurasi WiFi ESP32 (Mobile)
 
-![A screenshot of a phone Description automatically generated](assets/image26.jpeg)
+![A screenshot of a phone Description automatically generated](assets_md/image26.jpeg)
 
 ### LAMPIRAN P – Serial Monitor: NO_CONTACT dan AI PAUSED
 
-![A screen shot of a computer Description automatically generated](assets/image27.png)
+![A screen shot of a computer Description automatically generated](assets_md/image27.png)

@@ -99,6 +99,30 @@ def test_payload_validation():
     assert row['finger_contact'] is False and row['bme_temp'] == 30
     assert row['ai_confidence'] is None
     for invalid in ({'bpm': True}, {'spo2': 101}, {'breath_hum': float('nan')},
-                    {'device_id': 'other'}, {'retain': True}):
+                    {'device_id': 'other'}, {'retain': True}, {'finger_contact': True}):
         with pytest.raises(ValueError):
             normalize({**raw, **invalid}, 'aura-001', 'hardware', 'demo', utc_now())
+
+
+def test_assistant_live_and_session_question(monkeypatch):
+    calls = []
+    async def fake_gemini(settings, session, intent, *, context, question):
+        calls.append((context, intent, question, summarize(session)))
+        return 'Ringkasan sintetis.'
+    monkeypatch.setattr('backend.app.gemini_answer', fake_gemini)
+    settings = Settings(database_url='sqlite:///:memory:', tokens={'aura-test': 'local'}, gemini_key='fake-key')
+    app = create_app(settings)
+    with TestClient(app, headers={'Authorization': 'Bearer local'}) as client:
+        body = {'device_id': 'aura-test', 'context': 'live', 'intent': 'question', 'question': 'Bagaimana ringkasan?', 'consent': True}
+        assert client.post('/v1/assistant', json=body).status_code == 409
+        assert client.post('/v1/assistant', json={**body, 'consent': False}).status_code == 403
+        record(client, app, 'aura-test', source='simulation')
+        assert client.post('/v1/assistant', json=body).json()['answer'] == 'Ringkasan sintetis.'
+        assert calls[0][:3] == ('live', 'question', 'Bagaimana ringkasan?')
+        assert calls[0][3]['source'] == 'simulation'
+        assert 'device_id' not in calls[0][3] and 'readings' not in calls[0][3]
+        start = client.post('/v1/sessions', json={'device_id': 'aura-test', 'source': 'simulation'}).json()
+        record(client, app, 'aura-test', source='simulation')
+        client.patch(f"/v1/sessions/{start['session_id']}", json={'device_id': 'aura-test', 'status': 'ended'})
+        assert client.post('/v1/assistant', json={**body, 'context': 'session', 'session_id': start['session_id']}).status_code == 200
+        assert calls[1][0] == 'session'

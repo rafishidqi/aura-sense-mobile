@@ -11,6 +11,7 @@ import 'features/home.dart';
 import 'features/monitor.dart';
 import 'features/rebalance.dart';
 import 'features/insights.dart';
+import 'features/assistant.dart';
 import 'data/models.dart';
 
 void main() {
@@ -98,6 +99,11 @@ class Shell extends ConsumerWidget {
           title: const Text('AURA-Sense'),
           actions: [
             IconButton(
+              tooltip: 'Asisten Gemini',
+              onPressed: () => assistantPage(context),
+              icon: const Icon(Icons.auto_awesome_outlined),
+            ),
+            IconButton(
               tooltip: 'Pengaturan',
               onPressed: () => settingsPage(context),
               icon: const Icon(Icons.tune_rounded),
@@ -127,11 +133,12 @@ class Shell extends ConsumerWidget {
                                 ? context.tone(2)
                                 : context.colors.primary,
                           ),
-                          if (c.model == 'demo')
-                            Flag(
-                              'MODEL DEMO',
-                              color: context.colors.onSurfaceVariant,
-                            ),
+                          Flag(
+                            c.model == 'demo'
+                                ? 'MODEL DEMO'
+                                : 'MODEL TERVERIFIKASI',
+                            color: context.colors.onSurfaceVariant,
+                          ),
                           Note(info, color: context.tint(c.mood)),
                         ],
                       ),

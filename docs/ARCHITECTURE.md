@@ -37,7 +37,7 @@ FastAPI, collector dan skema PostgreSQL tersedia pada folder `backend/`. Aplikas
 | `AuraController` | [core/controller.dart](../lib/core/controller.dart) | Koneksi, retry, validasi urutan, buffer live, sesi dan riwayat |
 | `Reading`, `Session`, `Demo`, `Settings` | [data/models.dart](../lib/data/models.dart) | Parsing V3, pemetaan status, simulasi, CSV, fase napas |
 | `Api` | [data/gateway.dart](../lib/data/gateway.dart) | Dio untuk REST dan WebSocket lintas Android/Chrome |
-| `Vault` | [data/gateway.dart](../lib/data/gateway.dart) | Konfigurasi, sesi simulasi, ekspor CSV dan izin notifikasi |
+| `Vault` | [data/gateway.dart](../lib/data/gateway.dart) | Konfigurasi, sesi simulasi, cache riwayat server, ekspor CSV dan izin notifikasi |
 | `MainActivity` | [MainActivity.kt](../android/app/src/main/kotlin/id/madeinstm/aura_sense/MainActivity.kt) | Menghubungkan Flutter ke pemilih berkas dan notifikasi Android |
 | Komponen UI | [core/design.dart](../lib/core/design.dart) | Tema, komponen bersama, aksesibilitas gerak dan Orb dengan CustomPainter |
 
@@ -47,6 +47,7 @@ FastAPI, collector dan skema PostgreSQL tersedia pada folder `backend/`. Aplikas
 | `/monitor` | [Monitor](../lib/features/monitor.dart) | Jendela waktu 1/5/10 menit, grafik fl_chart, kontrol sesi |
 | `/rebalance` | [Rebalance](../lib/features/rebalance.dart) | Stopwatch, timer dan pause saat app masuk latar belakang |
 | `/insights` | [Insights](../lib/features/insights.dart) | Filter tanggal. Detail memakai `Navigator.push` dan mengambil sesi saat dibuka |
+| Asisten Gemini | [GeminiAssistant](../lib/features/assistant.dart) | Ringkasan, grounding dan pertanyaan; konteks live atau sesi selesai dengan persetujuan |
 | Onboarding atau halaman pengaturan | [Setup](../lib/features/settings.dart) | Form lokal, uji URL dan simpan konfigurasi melalui controller |
 
 ## Jalur telemetri
@@ -88,7 +89,7 @@ sequenceDiagram
 - `_generation` membatalkan efek dari konfigurasi lama. `_attempt` memastikan callback socket yang sudah diganti diabaikan. `_historyEpoch` melindungi daftar sesi dari respons lama. `_reset` menutup koneksi dan timer saat sumber berubah.
 - `link` menyatakan koneksi klien, `broker` menyatakan status MQTT yang dilaporkan server, dan `stale` menunjukkan umur data di atas 10 detik. Data baru bisa tampil sebagai nilai terkini hanya jika ketiganya mengizinkan.
 - Buffer live FIFO memuat 600 sampel. Timestamp sama atau lebih lama diabaikan. Perubahan sumber mengosongkan buffer agar grafik tidak mencampur simulasi dan hardware. Nilai hilang memakai `FlSpot.nullSpot`.
-- `Mood` menerjemahkan hasil firmware. Aplikasi tidak menjalankan ulang model. Rebalance memakai siklus 4/4/6 detik lokal. Perpindahan halaman mengakhiri panduan lokal tanpa menghentikan perekaman sesi.
+- `Mood` menerjemahkan hasil firmware, dengan kualitas PPG, ketidakpastian BME, handler dan kesegaran data ditampilkan terpisah. Rebalance memakai siklus inhalasi 4 detik dan ekshalasi 6 detik lokal. Perpindahan halaman mengakhiri panduan lokal tanpa menghentikan perekaman sesi.
 
 ## Kepemilikan sesi
 
@@ -101,7 +102,7 @@ sequenceDiagram
 | Hapus | Tulis ulang daftar lokal | `DELETE` sesudah konfirmasi |
 | Ekspor | `Session.csv()` | Ambil detail lalu `Session.csv()` |
 
-Simulasi berakhir otomatis pada 3.600 sampel. Sesi lokal yang belum selesai tidak bertahan bila proses dihentikan. Riwayat server tidak di-cache ke SQLite. Server perlu menjaga kepemilikan sesi dan memisahkan sumber. Detail menurunkan perubahan status dari urutan pembacaan. CSV memuat seluruh pembacaan sesi, terlepas dari batas grafik live.
+Simulasi berakhir otomatis pada 3.600 sampel. Sesi lokal yang belum selesai tidak bertahan bila proses dihentikan. Riwayat server menyimpan hingga 50 ringkasan sesi selesai dan detail terbaru yang muat dalam anggaran penyimpanan lokal sekitar 1 MiB melalui Flutter Secure Storage. Enam detail terbaru diprioritaskan untuk sinkronisasi otomatis. Cache terisolasi menurut URL, ID perangkat dan token; akses offline berlabel dan penghapusan server menghapus cache terkait. Detail menurunkan perubahan status dari urutan pembacaan. CSV memuat seluruh pembacaan sesi ketika detail lengkap tersedia.
 
 ## Titik integrasi
 
@@ -109,4 +110,4 @@ Simulasi berakhir otomatis pada 3.600 sampel. Sesi lokal yang belum selesai tida
 - Jika firmware menambahkan sensor, ubah `Reading.parse`, `value`, `toJson`, kolom CSV, generator `Demo` dan kartu/grafik terkait. Tambahkan uji untuk data kosong dan payload lama.
 - Jika menambah fitur yang hanya menyimpan pilihan tampilan, gunakan state lokal widget. Tempatkan state yang harus bertahan lintas tab pada provider.
 - `Vault` memakai channel `id.madeinstm.aura_sense/device` dengan metode `save`, `permission` dan `notify`. Ekspor menggunakan `ACTION_CREATE_DOCUMENT`. Notifikasi memakai kanal Android berprioritas rendah dan memerlukan opt-in.
-- Asisten hanya aktif pada detail sesi server selesai yang berisi data. Setelah persetujuan, klien mengirim ID perangkat, ID sesi, intent dan persetujuan. Server bertanggung jawab membatasi informasi yang diteruskan ke Gemini.
+- Asisten Gemini dapat diakses melalui app bar, Insights dan detail sesi. Konteksnya data live server terbaru atau sesi selesai. Setelah persetujuan, klien mengirim ID perangkat, ID sesi untuk konteks sesi, intent dan pertanyaan opsional. Backend menyusun ringkasan agregat yang disampaikan ke Gemini.

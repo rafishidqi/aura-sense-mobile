@@ -10,7 +10,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Path, Query, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .assistant import gemini_answer
 from .collector import Collector
@@ -37,9 +37,23 @@ class StopRequest(DeviceRequest):
 
 
 class AssistantRequest(DeviceRequest):
-    session_id: str = Field(pattern=ID_PATTERN)
-    intent: Literal['summary', 'grounding']
+    context: Literal['session', 'live'] = 'session'
+    session_id: str | None = Field(default=None, pattern=ID_PATTERN)
+    intent: Literal['summary', 'grounding', 'question']
+    question: str | None = Field(default=None, max_length=500)
     consent: bool = Field(strict=True)
+
+    @model_validator(mode='after')
+    def valid_context(self):
+        if (self.context == 'session') != (self.session_id is not None):
+            raise ValueError('Session context requires a session ID; live context does not')
+        if self.intent == 'question':
+            if self.question is None or not self.question.strip():
+                raise ValueError('Question required')
+            self.question = self.question.strip()
+        elif self.question is not None:
+            raise ValueError('Question is only allowed with question intent')
+        return self
 
 
 def create_app(settings=None):
@@ -180,13 +194,19 @@ def create_app(settings=None):
         authorize(body.device_id, authorization)
         if not body.consent:
             raise HTTPException(403, 'Consent required for this request')
-        session = await asyncio.to_thread(app.state.store.detail, body.device_id, body.session_id)
-        if session['ended_at'] is None or not session['readings']:
-            raise HTTPException(409, 'Assistant requires a completed session with readings')
+        if body.context == 'live':
+            if app.state.collector.broker_status(body.device_id) is False:
+                raise HTTPException(409, 'Live broker disconnected')
+            session = await asyncio.to_thread(app.state.store.live_context, body.device_id)
+        else:
+            session = await asyncio.to_thread(app.state.store.detail, body.device_id, body.session_id)
+            if session['ended_at'] is None or not session['readings']:
+                raise HTTPException(409, 'Assistant requires a completed session with readings')
         if not settings.gemini_key:
             raise HTTPException(503, 'Assistant is not configured')
         try:
-            return {'answer': await gemini_answer(settings, session, body.intent)}
+            return {'answer': await gemini_answer(settings, session, body.intent,
+                                                  context=body.context, question=body.question)}
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise HTTPException(502, 'Assistant temporarily unavailable')
 

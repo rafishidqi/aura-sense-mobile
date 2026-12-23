@@ -46,7 +46,8 @@ class _SetupState extends ConsumerState<Setup> {
     if (!sim) {
       final issue =
           urlError(s.url) ??
-          (!validId(s.device) ? 'ID perangkat tidak valid.' : null);
+          (!validId(s.device) ? 'ID perangkat tidak valid.' : null) ??
+          (s.token.isEmpty ? 'Isi token akses perangkat dari backend.' : null);
       if (issue != null) {
         setState(() => message = issue);
         return;
@@ -63,8 +64,7 @@ class _SetupState extends ConsumerState<Setup> {
           final row = await client.latest();
           if (row != null) {
             final parsed = Reading.parse(row, requireTime: true);
-            if (parsed == null ||
-                (parsed.device != '' && parsed.device != s.device)) {
+            if (parsed == null || parsed.device != s.device) {
               throw const FormatException();
             }
           }
@@ -160,6 +160,7 @@ class _SetupState extends ConsumerState<Setup> {
                     decoration: const InputDecoration(
                       labelText: 'URL FastAPI',
                       hintText: 'https://api.contoh.id',
+                      helperText: 'Alamat server AURA-Sense',
                     ),
                     onChanged: (v) {
                       if (token.text.isNotEmpty) token.clear();
@@ -173,6 +174,7 @@ class _SetupState extends ConsumerState<Setup> {
                     autocorrect: false,
                     decoration: const InputDecoration(
                       labelText: 'ID perangkat',
+                      helperText: 'ID yang diberikan tim backend',
                     ),
                     onChanged: (_) => setState(() => message = null),
                   ),
@@ -185,6 +187,7 @@ class _SetupState extends ConsumerState<Setup> {
                     autocorrect: false,
                     decoration: InputDecoration(
                       labelText: 'Token akses',
+                      helperText: 'Token untuk ID perangkat tersebut',
                       suffixIcon: IconButton(
                         onPressed: () => setState(() => hidden = !hidden),
                         tooltip: 'Tampilkan atau sembunyikan token',
@@ -199,7 +202,7 @@ class _SetupState extends ConsumerState<Setup> {
                   ),
                   smallGap,
                   const Note(
-                    'Gunakan alamat server tim dan token perangkat. Host, port, serta topik MQTT diatur pada collector di server.',
+                    'Aplikasi mengambil data sensor melalui FastAPI. Broker, port, topik, dan kredensial MQTT diatur oleh tim backend agar semua klien membaca data yang sama.',
                   ),
                   smallGap,
                   OutlinedButton.icon(
@@ -265,8 +268,47 @@ class _SetupState extends ConsumerState<Setup> {
                   const Text('Privasi dan data', style: heading),
                   smallGap,
                   const Note(
-                    'Riwayat perangkat dikelola server. Hapus sesi melalui Insights. Ekspor CSV menyimpan salinan di lokasi pilihanmu. Asisten hanya menerima ringkasan setelah kamu setuju.',
+                    'Riwayat perangkat dikelola server dan salinan terakhir disimpan secara lokal untuk akses offline. Hapus sesi melalui Insights. Asisten menerima ringkasan setelah kamu setuju.',
                   ),
+                  if (!initial.simulation)
+                    TextButton.icon(
+                      onPressed: working
+                          ? null
+                          : () async {
+                              final allowed = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('Hapus cache riwayat?'),
+                                  content: const Text(
+                                    'Salinan offline perangkat ini akan dihapus dari aplikasi. Riwayat server dapat dimuat kembali saat terhubung.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(ctx, false),
+                                      child: const Text('Batal'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('Hapus cache'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (allowed == true && context.mounted) {
+                                await guard(context, () async {
+                                  await ref
+                                      .read(auraProvider)
+                                      .clearHistoryCache();
+                                  if (context.mounted) {
+                                    toast(context, 'Cache riwayat dihapus.');
+                                  }
+                                });
+                              }
+                            },
+                      icon: const Icon(Icons.delete_sweep_outlined),
+                      label: const Text('Hapus cache riwayat'),
+                    ),
                   gap,
                 ],
                 if (message != null) ...[Panel(Text(message!)), gap],

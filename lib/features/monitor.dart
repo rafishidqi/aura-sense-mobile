@@ -304,6 +304,20 @@ class _MonitorState extends ConsumerState<Monitor> {
                 'Kontak jari',
                 valid ? (last.hasContact ? 'Ya' : 'Tidak') : '—',
               ),
+              Pair(
+                'Kualitas PPG',
+                valid
+                    ? (last.validBiometrics ? 'Sinyal tersedia' : 'Tidak valid')
+                    : '—',
+              ),
+              Pair(
+                'Kelembapan BME280',
+                valid
+                    ? (last.humidityAvailable
+                          ? 'Pembacaan tersedia'
+                          : 'Belum dapat dipastikan')
+                    : '—',
+              ),
               Pair('Prediksi model', show ? last.prediction ?? '—' : '—'),
               Pair(
                 'Confidence',
@@ -311,7 +325,16 @@ class _MonitorState extends ConsumerState<Monitor> {
                     ? '${(last.confidence! * 100).toStringAsFixed(1)}%'
                     : '—',
               ),
-              Pair('Handler', valid ? last.handler : '—'),
+              Pair(
+                valid ? 'Handler' : 'Handler terakhir',
+                last?.handler ?? '—',
+              ),
+              if (c.confirmedUncertain) ...[
+                smallGap,
+                const Note(
+                  'Status terakhir terkonfirmasi. Sinyal tidak lengkap atau data tertunda; status motor belum dapat dipastikan.',
+                ),
+              ],
               Pair('Pesan ditolak', '${c.rejected}'),
               if (last != null) Pair('Terakhir', clock(last.at)),
               if (!c.config.simulation)

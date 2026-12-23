@@ -25,7 +25,10 @@ Untuk pengembangan UI offline, pilih **Simulasi**. Ganti skenario di Monitor. Ti
 | [api_test.dart](test/api_test.dart) | Server sementara di loopback, REST, token, CRUD sesi dan reconnect WebSocket |
 | [app_test.dart](test/app_test.dart) | Onboarding, navigasi, sesi, Rebalance, tema dan layout 320 × 640 pada skala teks 1,45 |
 | [assistant_test.dart](test/assistant_test.dart) | Persetujuan per permintaan, pembatalan dan kegagalan asisten |
+| [cache_test.dart](test/cache_test.dart) | Riwayat dan detail offline, isolasi scope, invalidasi setelah penghapusan dan penolakan akses |
 
 Tes otomatis menggunakan data buatan. Tes 1.800 sampel mempercepat waktu dan tidak mengukur performa perangkat selama 30 menit. Uji integrasi dengan collector, ESP32, PostgreSQL dan dashboard sebenarnya masih diperlukan. Verifikasi juga notifikasi, penyimpanan aman, dan pemilih CSV pada Android fisik. Konfigurasi penandatanganan release masih memakai kunci debug untuk pengujian internal.
 
 Flutter mendukung Android dan preview Chrome (`flutter run -d chrome --web-port=8080`). Backend Stage 4 tersedia di [backend/](backend/README.md), termasuk FastAPI, PostgreSQL, collector MQTT, dan generator simulasi server. Font [Plus Jakarta Sans](assets/fonts/OFL.txt) tersedia lokal. Jangan commit token, keystore atau `local.properties`.
+
+Asisten Gemini dapat dibuka dari app bar atau Insights. Konfigurasi `AURA_GEMINI_API_KEY` berada pada `backend/.env`. Gunakan konteks live atau sesi selesai, lalu pilih ringkasan, grounding atau tuliskan pertanyaan. Aplikasi meminta persetujuan pada setiap pengiriman.

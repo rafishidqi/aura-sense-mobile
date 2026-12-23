@@ -25,7 +25,7 @@ void main() {
       [r.mood, r.temp, r.confidence, r.value(2)],
       [Mood.normal, 31, .93, 63.7],
     );
-    final missing = Reading.parse({...payload, 'finger_contact': false})!;
+    final missing = Reading.parse({...payload, 'wristband_worn': false})!;
     expect(missing.value(0), null);
     expect(missing.value(1), null);
     expect(missing.mood, Mood.contact);
@@ -38,6 +38,7 @@ void main() {
       null,
       [],
       {...payload, 'finger_contact': 'true'},
+      {...payload, 'finger_contact': false},
       {...payload, 'spo2': double.nan},
       {...payload, 'bpm': -1},
       {...payload, 'retain': true},
@@ -82,11 +83,52 @@ void main() {
   });
   test('Breathing cycle and exact boundaries', () {
     expect(breathPhase(Duration.zero).left, 4);
-    expect(breathPhase(const Duration(seconds: 4)).label, 'Tahan');
-    expect(breathPhase(const Duration(seconds: 8)).left, 6);
-    expect(breathPhase(const Duration(seconds: 11)).progress, .5);
-    expect(breathPhase(const Duration(seconds: 14)).progress, 0);
+    expect(
+      breathPhase(const Duration(milliseconds: 3999)).label,
+      'Tarik napas',
+    );
+    expect(breathPhase(const Duration(seconds: 4)).label, 'Embuskan');
+    expect(breathPhase(const Duration(seconds: 4)).left, 6);
+    expect(breathPhase(const Duration(seconds: 7)).progress, .5);
+    expect(breathPhase(const Duration(milliseconds: 9999)).label, 'Embuskan');
+    expect(breathPhase(const Duration(seconds: 10)).progress, 0);
   });
+  test(
+    'Confirmed handler stays distinct from invalid PPG or uncertain BME',
+    () {
+      final invalid = Reading.parse({
+        ...payload,
+        'bpm': 0,
+        'spo2': 0,
+        'handler_status': 'CONFIRMED_PANIC',
+        'ai_prediction': null,
+      })!;
+      expect(invalid.handler, 'CONFIRMED_PANIC');
+      expect(invalid.mood, Mood.signal);
+      final bme = Reading.parse({
+        ...payload,
+        'breath_hum': 0,
+        'room_temp': 0,
+        'handler_status': 'CONFIRMED_PANIC',
+      })!;
+      expect(bme.humidityAvailable, false);
+      expect(bme.value(2), null);
+      expect(bme.canPredict, false);
+      expect(bme.handler, 'CONFIRMED_PANIC');
+      expect(
+        Reading.parse({...payload, 'model_status': 'real'})!.model,
+        'real',
+      );
+      expect(
+        Reading.parse({
+          ...payload,
+          'model_status': 'real',
+          'data_source': 'simulation',
+        })!.model,
+        'demo',
+      );
+    },
+  );
   test('No duplicate updates or false alerts. Stale after 10 seconds', () {
     final v = TestVault();
     var t = start;
@@ -142,7 +184,7 @@ void main() {
       final s = again.history.single;
       expect(s.count, 1800);
       expect(s.csv().trim().split('\r\n').length, 1801);
-      expect(s.csv().split('\r\n')[1].split(',').length, 12);
+      expect(s.csv().split('\r\n')[1].split(',').length, 13);
       await again.remove(s);
       expect(await v.demos(), isEmpty);
     },

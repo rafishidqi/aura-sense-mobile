@@ -5,6 +5,7 @@ import '../core/design.dart';
 import '../data/models.dart';
 import '../data/gateway.dart';
 import 'monitor.dart';
+import 'assistant.dart';
 
 String sessionKind(Session s) => switch (s.source) {
   'simulation' => 'SIMULASI',
@@ -58,7 +59,15 @@ class _InsightsState extends ConsumerState<Insights> {
           Note(
             c.config.simulation
                 ? 'Riwayat simulasi di HP ini.'
+                : c.historyCached
+                ? 'Riwayat offline tersimpan untuk ${c.config.device}.'
                 : 'Riwayat server untuk ${c.config.device}.',
+          ),
+          gap,
+          OutlinedButton.icon(
+            onPressed: () => assistantPage(context),
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('Asisten Gemini'),
           ),
           gap,
           if (c.loadingHistory) const LinearProgressIndicator(),
@@ -157,6 +166,7 @@ class _SessionTile extends StatelessWidget {
                     children: [
                       Text(clock(session.start), style: heading),
                       Flag(sessionKind(session)),
+                      if (session.cached) const Flag('OFFLINE'),
                     ],
                   ),
                   smallGap,
@@ -275,6 +285,7 @@ class _DetailState extends ConsumerState<Detail> {
                 children: [
                   Flag(sessionKind(s)),
                   Flag(s.model == 'demo' ? 'MODEL DEMO' : 'MODEL PERANGKAT'),
+                  if (s.cached) const Flag('CACHE OFFLINE'),
                 ],
               ),
               gap,
@@ -292,11 +303,25 @@ class _DetailState extends ConsumerState<Detail> {
                 ),
               ),
               gap,
+              if (s.cached) ...[
+                Note(
+                  s.hasCompleteReadings
+                      ? 'Salinan lokal dari sesi server. Sambungkan kembali untuk memperbarui data.'
+                      : 'Ringkasan lokal tersedia. Pembacaan lengkap perlu diambil dari server.',
+                ),
+                TextButton(
+                  onPressed: () => setState(
+                    () => data = ref.read(auraProvider).detail(widget.entry),
+                  ),
+                  child: const Text('Muat ulang dari server'),
+                ),
+                gap,
+              ],
               if (working) ...[const LinearProgressIndicator(), gap],
               FilledButton.icon(
                 icon: const Icon(Icons.file_download_outlined),
                 label: const Text('Ekspor CSV'),
-                onPressed: s.count == 0 || working
+                onPressed: s.count == 0 || !s.hasCompleteReadings || working
                     ? null
                     : () => run(() async {
                         final ok = await c.vault.export(s);
@@ -307,7 +332,7 @@ class _DetailState extends ConsumerState<Detail> {
               ),
               gap,
               if (s.count == 0) const Note('Sesi ini belum memuat pembacaan.'),
-              if (s.count > 0) ...[
+              if (s.readings.isNotEmpty) ...[
                 for (int i = 0; i < 3; i++) ...[
                   TelemetryChart(s.readings, i, summary: true),
                   gap,
@@ -328,7 +353,7 @@ class _DetailState extends ConsumerState<Detail> {
                   ),
                 ),
                 gap,
-                if (!c.config.simulation && s.end != null) ...[
+                if (!c.config.simulation && s.end != null && !s.cached) ...[
                   const Text('Asisten Gemini', style: heading),
                   smallGap,
                   const Note(
@@ -343,6 +368,13 @@ class _DetailState extends ConsumerState<Detail> {
                   OutlinedButton(
                     onPressed: working ? null : () => ask(s, 'grounding'),
                     child: const Text('Panduan grounding'),
+                  ),
+                  smallGap,
+                  OutlinedButton(
+                    onPressed: working
+                        ? null
+                        : () => assistantPage(context, session: s),
+                    child: const Text('Tanya Gemini tentang sesi ini'),
                   ),
                   gap,
                   if (answer != null) ...[Panel(SelectableText(answer!)), gap],
@@ -362,7 +394,7 @@ class _DetailState extends ConsumerState<Detail> {
                                 'Hapus sesi ini?',
                                 c.config.simulation
                                     ? 'Sesi simulasi ini akan dihapus dari HP.'
-                                    : 'Sesi akan dihapus dari server, termasuk riwayat yang tampil di web. Tindakan ini tidak bisa dibatalkan.',
+                                    : 'Sesi akan dihapus dari server, termasuk riwayat web dan salinan cache lokal. Tindakan ini tidak bisa dibatalkan.',
                                 'Hapus',
                               ) ||
                               !mounted) {

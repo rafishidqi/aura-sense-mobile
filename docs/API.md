@@ -20,9 +20,11 @@ Dokumen ini menjelaskan kontrak aplikasi Flutter dan backend Stage 4. Implementa
 | PATCH | `/v1/sessions/rec-01` dengan `{"device_id":"aura-001","status":"ended"}` | 200 atau 204, kemudian daftar dimuat ulang |
 | GET | `/v1/sessions/rec-01?device_id=aura-001` | Satu sesi dengan seluruh pembacaan dalam `readings` |
 | DELETE | `/v1/sessions/rec-01?device_id=aura-001` | 200 atau 204 setelah konfirmasi pengguna |
-| POST | `/v1/assistant` dengan `{"device_id":"aura-001","session_id":"rec-01","intent":"summary","consent":true}` | `{"answer":"…"}`, teks tidak kosong |
+| POST | `/v1/assistant` dengan `{"device_id":"aura-001","session_id":"rec-01","intent":"summary","consent":true}` atau konteks live | `{"answer":"…"}`, teks tidak kosong |
 
 Server perlu membatasi satu sesi aktif per perangkat, mengembalikan 409 untuk konflik, dan mencegah pencampuran sumber selama satu sesi. Klien mengenali 401/403 untuk masalah token dan 404 untuk sumber yang tidak ditemukan. Belum ada paginasi. Detail diambil lengkap untuk ekspor CSV. Asisten juga menerima `grounding`. Tampilkan label simulasi dan status model dalam ringkasan server. Jangan kirim token perangkat, identitas pribadi atau deret mentah ke model bahasa. Persetujuan berlaku untuk satu permintaan.
+
+Asisten menerima `context: "session"` (default, membutuhkan `session_id` dari sesi selesai) atau `context: "live"` (tanpa `session_id`, maksimum 60 pembacaan terakhir dalam 60 detik dan pembacaan terbaru tidak lebih dari 10 detik). `intent` berupa `summary`, `grounding` atau `question`; intent `question` memerlukan teks `question` maksimum 500 karakter. Semua permintaan membutuhkan `consent: true`. Backend menyusun ringkasan agregat dan memberi 503 jika Gemini belum dikonfigurasi.
 
 ## Contoh sesi lengkap
 
@@ -59,11 +61,11 @@ Contoh fiktif ini menunjukkan bentuk pesan. Gunakan waktu baru yang disinkronkan
 
 ## Rincian V3
 
-- Wajib ada `bpm`, `spo2`, `breath_hum` berupa angka dan `finger_contact` berupa boolean. Alias lama `wristband_worn` dan `room_temp` tetap diterima. BPM harus nonnegatif. SpO₂ dan kelembapan harus dalam 0–100. Kelembapan napas menunjukkan persentase kelembapan, bukan laju napas.
+- Wajib ada `bpm`, `spo2`, `breath_hum` berupa angka dan `finger_contact` berupa boolean. Alias lama `wristband_worn` dan `room_temp` tetap diterima; flag kontak yang berlawanan ditolak. BPM harus nonnegatif. SpO₂ dan kelembapan harus dalam 0–100. Kelembapan napas menunjukkan persentase kelembapan, bukan laju napas. Nilai nol kelembapan bersama suhu nol/kosong ditampilkan sebagai data BME yang belum dapat dipastikan pada sumber hardware.
 - Jika kontak hilang atau biometrik bernilai nol, aplikasi mengosongkan nilai terkait dan memutus tren. CSV mempertahankan angka mentah dan flag kontak. Confidence yang valid berada di 0–1. Prediksi yang dikenali adalah `Normal_Active`, `Acute_Panic` dan `Recovery`.
 - Handler yang dikenali adalah `NO_CONTACT`, `WARMING_UP`, `NORMAL`, `PENDING_PANIC`, `CONFIRMED_PANIC` dan `DOUBTFUL_PANIC`. Nilai lain dipetakan ke `UNKNOWN`. Tawaran panduan terkait deteksi memerlukan handler terkonfirmasi dan data valid yang masih baru.
 - Kirim `data_source` bernilai `hardware` atau `simulation`. Sumber lain berlabel tidak dikenal dan tidak dapat memulai sesi. Kirim `model_status` bernilai `real` hanya bila tim telah memverifikasi model hardware. Default adalah `demo`.
-- `received_at` wajib untuk snapshot REST dan riwayat. Untuk kompatibilitas pesan live tanpa timestamp memakai waktu penerimaan HP. Selalu sertakan timestamp asli di server agar deteksi data lama dan deduplikasi bekerja. Pesan lama, duplikat, retained, perangkat lain, atau waktu lebih dari 5 detik di masa depan tidak ditambahkan ke grafik.
+- `received_at` UTC dari backend wajib untuk snapshot REST, stream WebSocket dan riwayat. Identitas perangkat harus cocok dengan konfigurasi. Pesan lama, duplikat, retained, perangkat lain, atau waktu lebih dari 5 detik di masa depan tidak ditambahkan ke grafik.
 - Status broker dapat dikirim terpisah sebagai `{"type":"connection","broker_connected":false}`. Setelah lebih dari 10 detik tanpa pembacaan, UI menandai data tertunda. Saat koneksi jaringan terputus, klien mencoba ulang dengan jeda 1, 2, 4, 8, 16, lalu maksimal 30 detik. Buffer menampung 600 pembacaan. Stream disambungkan setelah GET latest berhasil, termasuk respons 204.
 
 Contoh yang dapat dieksekusi tersedia dalam [test/api_test.dart](../test/api_test.dart). Untuk mengubah bentuk request atau respons, edit [gateway.dart](../lib/data/gateway.dart) dan [models.dart](../lib/data/models.dart) serta sesuaikan tesnya.

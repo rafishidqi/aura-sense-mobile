@@ -62,6 +62,17 @@ class Home extends ConsumerWidget {
         Text(mood.title, style: title, textAlign: TextAlign.center),
         smallGap,
         Note(hint, center: true),
+        if (c.confirmedUncertain) ...[
+          smallGap,
+          const Note(
+            'Handler terakhir: CONFIRMED_PANIC. Sinyal tidak lengkap atau data tertunda; status motor belum dapat dipastikan.',
+            center: true,
+          ),
+        ],
+        if (c.fresh && c.last?.humidityAvailable == false) ...[
+          smallGap,
+          const Note('Pembacaan BME280 belum dapat dipastikan.', center: true),
+        ],
         gap,
         if (mood == Mood.confirmed) ...[
           FilledButton.icon(

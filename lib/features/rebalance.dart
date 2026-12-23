@@ -84,7 +84,7 @@ class _RebalanceState extends State<Rebalance> with WidgetsBindingObserver {
           child: Text(
             started
                 ? '${phase.left} detik'
-                : 'Tarik 4 dtk   /   Tahan 4 dtk   /   Embuskan 6 dtk',
+                : 'Tarik 4 dtk   /   Embuskan 6 dtk',
             style: TextStyle(
               color: context.colors.primary,
               fontSize: started ? 20 : 13,
@@ -95,7 +95,7 @@ class _RebalanceState extends State<Rebalance> with WidgetsBindingObserver {
         ),
         gap,
         Note(
-          'Durasi ${durationLabel(elapsed)}    •    ${elapsed.inSeconds ~/ 14} siklus selesai',
+          'Durasi ${durationLabel(elapsed)}    •    ${elapsed.inSeconds ~/ breathCycleSeconds} siklus selesai',
           center: true,
         ),
         gap,
