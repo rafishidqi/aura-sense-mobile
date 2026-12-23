@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: aura
+      POSTGRES_USER: aura
+      POSTGRES_PASSWORD: ${AURA_POSTGRES_PASSWORD:?Set AURA_POSTGRES_PASSWORD in backend/.env}
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - aura_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aura -d aura']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  aura_postgres:

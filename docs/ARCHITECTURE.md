@@ -26,7 +26,7 @@ flowchart LR
   API <-->|HTTPS dan WSS| Gateway
 ```
 
-Bagian eksternal menggambarkan arsitektur target PRD. Aplikasi bekerja tanpa layanan tersebut dalam simulasi. Untuk data asli, firmware menangani inferensi dan aktuator. Collector memiliki tanggung jawab tunggal mencatat telemetri ke PostgreSQL. Web dan mobile membaca sesi yang sama melalui kontrak layanan. Flutter tidak membutuhkan kredensial database, topik MQTT, atau kunci Gemini.
+FastAPI, collector dan skema PostgreSQL tersedia pada folder `backend/`. Aplikasi bekerja tanpa layanan tersebut dalam simulasi lokal; generator simulasi backend juga tersedia untuk menguji sesi server sebelum firmware terintegrasi. Untuk data asli, firmware menangani inferensi dan aktuator. Collector memiliki tanggung jawab tunggal mencatat telemetri ke PostgreSQL. Web dan mobile dapat membaca sesi yang sama melalui kontrak layanan. Flutter tidak membutuhkan kredensial database, topik MQTT, atau kunci Gemini.
 
 ## Peta kode
 
@@ -36,7 +36,7 @@ Bagian eksternal menggambarkan arsitektur target PRD. Aplikasi bekerja tanpa lay
 | `auraProvider` | [core/controller.dart](../lib/core/controller.dart) | `ChangeNotifierProvider`, satu controller untuk seluruh aplikasi |
 | `AuraController` | [core/controller.dart](../lib/core/controller.dart) | Koneksi, retry, validasi urutan, buffer live, sesi dan riwayat |
 | `Reading`, `Session`, `Demo`, `Settings` | [data/models.dart](../lib/data/models.dart) | Parsing V3, pemetaan status, simulasi, CSV, fase napas |
-| `Api` | [data/gateway.dart](../lib/data/gateway.dart) | Dio untuk REST dan `dart:io` untuk WebSocket |
+| `Api` | [data/gateway.dart](../lib/data/gateway.dart) | Dio untuk REST dan WebSocket lintas Android/Chrome |
 | `Vault` | [data/gateway.dart](../lib/data/gateway.dart) | Konfigurasi, sesi simulasi, ekspor CSV dan izin notifikasi |
 | `MainActivity` | [MainActivity.kt](../android/app/src/main/kotlin/id/madeinstm/aura_sense/MainActivity.kt) | Menghubungkan Flutter ke pemilih berkas dan notifikasi Android |
 | Komponen UI | [core/design.dart](../lib/core/design.dart) | Tema, komponen bersama, aksesibilitas gerak dan Orb dengan CustomPainter |
@@ -92,7 +92,7 @@ sequenceDiagram
 
 ## Kepemilikan sesi
 
-| Operasi | Simulasi lokal | Perangkat atau simulasi MQTT |
+| Operasi | Simulasi lokal | Perangkat atau simulasi server |
 |---|---|---|
 | Mulai | `Session` di RAM | `POST /v1/sessions` |
 | Telemetri | Append ke sesi aktif dan buffer | Buffer saja. Collector menyimpan pembacaan |

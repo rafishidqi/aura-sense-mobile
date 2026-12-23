@@ -46,3 +46,11 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Python backend local environment and data
+.venv/
+__pycache__/
+.pytest_cache/
+backend/.env
+backend/*.sqlite3
+backend/*.sqlite3-*

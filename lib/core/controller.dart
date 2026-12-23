@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 import '../data/gateway.dart';
 import '../data/models.dart';
 
@@ -30,7 +30,7 @@ class AuraController extends ChangeNotifier {
   int _generation = 0, _attempt = 0, _retry = 0, _historyEpoch = 0;
   bool _disposed = false;
   Timer? _beat, _backoff;
-  WebSocket? _socket;
+  WebSocketChannel? _socket;
   Api? api;
   Reading? get last => live.lastOrNull;
   bool get stale =>
@@ -48,7 +48,7 @@ class AuraController extends ChangeNotifier {
   String get label => config.simulation
       ? 'SIMULASI'
       : switch (last?.source) {
-          'simulation' => 'SIMULASI MQTT',
+          'simulation' => 'SIMULASI SERVER',
           'hardware' => 'ESP32',
           _ => 'SUMBER BELUM DIKENAL',
         };
@@ -132,7 +132,7 @@ class AuraController extends ChangeNotifier {
     _historyEpoch++;
     _beat?.cancel();
     _backoff?.cancel();
-    _socket?.close();
+    _socket?.sink.close();
     _socket = null;
     api?.close();
     api = null;
@@ -237,7 +237,7 @@ class AuraController extends ChangeNotifier {
     if (client == null || _disposed) return;
     final a = ++_attempt;
     _backoff?.cancel();
-    _socket?.close();
+    _socket?.sink.close();
     _socket = null;
     broker = null;
     link = LinkState.connecting;
@@ -247,7 +247,7 @@ class AuraController extends ChangeNotifier {
     void fail(Object? error) {
       if (!current()) return;
       _attempt++;
-      _socket?.close();
+      _socket?.sink.close();
       _socket = null;
       link = LinkState.offline;
       fault = error is DioExceptionForUi
@@ -270,21 +270,21 @@ class AuraController extends ChangeNotifier {
         onTimeout: () {
           unawaited(
             pending.then<void>((s) {
-              s.close();
+              s.sink.close();
             }, onError: (_) {}),
           );
           throw TimeoutException('WebSocket');
         },
       );
       if (!current()) {
-        socket.close();
+        socket.sink.close();
         return;
       }
       _socket = socket;
       link = LinkState.connected;
       fault = null;
       emit();
-      socket.listen(
+      socket.stream.listen(
         (data) {
           if (current()) {
             _retry = 0;

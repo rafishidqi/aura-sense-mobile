@@ -1,11 +1,11 @@
 # Kontrak integrasi mobile v1
 
-Dokumen ini menjelaskan perilaku aplikasi Flutter. Endpoint mengikuti usulan PRD. Bentuk respons, filter, status broker dan operasi hapus di bawah merupakan kontrak kerja yang perlu dicocokkan dengan implementasi server tim. Pengujian memakai server lokal sementara yang hanya berjalan dalam tes.
+Dokumen ini menjelaskan kontrak aplikasi Flutter dan backend Stage 4. Implementasi FastAPI terdapat di `backend/`; petunjuk menjalankannya tersedia pada [README backend](../backend/README.md). Integrasi dengan firmware dan broker tim perlu diuji setelah konfigurasi perangkat disepakati.
 
 ## Transport dan kepemilikan
 
 - Berikan URL dasar server, misalnya `https://api.contoh.id`. Klien menambahkan `/v1`. Gunakan HTTPS dan WSS dengan sertifikat valid. Hanya debug mengizinkan HTTP/WS pada `localhost`, `127.0.0.1`, dan `10.0.2.2`. Untuk emulator Android, alamat terakhir mengarah ke komputer pengembang.
-- Jika token terisi, header `Authorization: Bearer <token>` dipakai di REST dan saat membuka WebSocket. REST tidak mengikuti pengalihan. Server memeriksa hak akses perangkat untuk setiap operasi dan sesi. URL dasar tidak boleh berisi kredensial, query atau fragmen.
+- Token perangkat diperlukan. Header `Authorization: Bearer <token>` dipakai di REST dan saat membuka WebSocket Android. Chrome menawarkan subprotocol `aura.v1` dan `bearer.<token-base64url-tanpa-padding>`; server mengembalikan `aura.v1`. REST tidak mengikuti pengalihan pada Android. Server memeriksa hak akses perangkat untuk setiap operasi dan sesi. URL dasar tidak boleh berisi kredensial, query atau fragmen.
 - Collector berlangganan ke broker, mengabaikan pesan retained, memberi waktu UTC pada penerimaan, memisahkan sumber dan merekam data ke PostgreSQL. HP hanya memulai atau mengakhiri sesi logis. Pengambilan sampel dan kendali aktuator tetap milik firmware. Jangan menambahkan subscriber mobile untuk menulis ulang data.
 - Perangkat dan sesi menggunakan ID sepanjang 1–96 karakter yang cocok dengan `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$`. Waktu yang dikirim server harus memiliki zona eksplisit. Aplikasi menampilkan waktu lokal dan mengekspor UTC.
 

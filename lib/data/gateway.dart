@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+import 'csv_download.dart';
 import 'models.dart';
+import 'socket.dart';
 
 String? urlError(String value) {
   final u = Uri.tryParse(value.trim());
@@ -66,15 +68,21 @@ class Vault {
     key: 'simulations',
     value: jsonEncode(data.map((e) => e.toJson()).toList()),
   );
-  Future<bool> export(Session session) async =>
-      await _channel.invokeMethod<bool>('save', {
-        'name': 'aura-${session.id}.csv',
-        'csv': session.csv(),
-      }) ??
-      false;
+  Future<bool> export(Session session) async {
+    final name = 'aura-${session.id}.csv';
+    final csv = session.csv();
+    if (kIsWeb) return downloadCsv(name, csv);
+    return await _channel.invokeMethod<bool>('save', {
+          'name': name,
+          'csv': csv,
+        }) ??
+        false;
+  }
+
   Future<bool> permission() async =>
-      await _channel.invokeMethod<bool>('permission') ?? false;
+      !kIsWeb && (await _channel.invokeMethod<bool>('permission') ?? false);
   Future<void> alert() async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<void>('notify');
     } on PlatformException {
@@ -115,20 +123,16 @@ class Api {
     return result.data;
   }
 
-  Future<WebSocket> connect() async {
+  Future<WebSocketChannel> connect() async {
     final url = Uri.parse('${_dio.options.baseUrl}/v1/telemetry/live');
-    final socket = await WebSocket.connect(
-      url
-          .replace(
-            scheme: url.scheme == 'https' ? 'wss' : 'ws',
-            queryParameters: query,
-          )
-          .toString(),
-      headers: {
-        if (config.token.isNotEmpty) 'Authorization': 'Bearer ${config.token}',
-      },
+    final socket = openSocket(
+      url.replace(
+        scheme: url.scheme == 'https' ? 'wss' : 'ws',
+        queryParameters: query,
+      ),
+      config.token,
     );
-    socket.pingInterval = const Duration(seconds: 15);
+    await socket.ready;
     return socket;
   }
 

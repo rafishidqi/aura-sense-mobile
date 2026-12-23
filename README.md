@@ -28,4 +28,4 @@ Untuk pengembangan UI offline, pilih **Simulasi**. Ganti skenario di Monitor. Ti
 
 Tes otomatis menggunakan data buatan. Tes 1.800 sampel mempercepat waktu dan tidak mengukur performa perangkat selama 30 menit. Uji integrasi dengan collector, ESP32, PostgreSQL dan dashboard sebenarnya masih diperlukan. Verifikasi juga notifikasi, penyimpanan aman, dan pemilih CSV pada Android fisik. Konfigurasi penandatanganan release masih memakai kunci debug untuk pengujian internal.
 
-Proyek hanya memuat aplikasi Android. Font [Plus Jakarta Sans](assets/fonts/OFL.txt) tersedia lokal. Jangan commit token, keystore atau `local.properties`.
+Flutter mendukung Android dan preview Chrome (`flutter run -d chrome --web-port=8080`). Backend Stage 4 tersedia di [backend/](backend/README.md), termasuk FastAPI, PostgreSQL, collector MQTT, dan generator simulasi server. Font [Plus Jakarta Sans](assets/fonts/OFL.txt) tersedia lokal. Jangan commit token, keystore atau `local.properties`.
