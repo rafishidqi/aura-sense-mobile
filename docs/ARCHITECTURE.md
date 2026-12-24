@@ -111,3 +111,9 @@ Simulasi berakhir otomatis pada 3.600 sampel. Sesi lokal yang belum selesai tida
 - Jika menambah fitur yang hanya menyimpan pilihan tampilan, gunakan state lokal widget. Tempatkan state yang harus bertahan lintas tab pada provider.
 - `Vault` memakai channel `id.madeinstm.aura_sense/device` dengan metode `save`, `permission` dan `notify`. Ekspor menggunakan `ACTION_CREATE_DOCUMENT`. Notifikasi memakai kanal Android berprioritas rendah dan memerlukan opt-in.
 - Asisten Gemini dapat diakses melalui app bar, Insights dan detail sesi. Konteksnya data live server terbaru atau sesi selesai. Setelah persetujuan, klien mengirim ID perangkat, ID sesi untuk konteks sesi, intent dan pertanyaan opsional. Backend menyusun ringkasan agregat yang disampaikan ke Gemini.
+
+## Jalur Trusted Contact
+
+Collector merekam sampel dan memperbarui episode untuk ID perangkat dan sumber yang sama dalam satu transaksi. Loop engine memeriksa deadline dan menulis pekerjaan ke outbox PostgreSQL. Worker Telegram mengklaim pekerjaan terpisah dari ingest serta request API. Callback Telegram memverifikasi chat privat penerima untuk pairing, pencabutan langganan dan acknowledgment. Data perangkat, sesi dan alert berada pada database yang sama.
+
+Flutter mempertahankan stream telemetri V3. Check-in memakai WebSocket `/v1/events/live` dengan fallback REST ketika upgrade WebSocket tidak tersedia. Kartu yang tampil saat aplikasi foreground mengirim receipt ke server. SOS manual, pengaturan kontak, lokasi sekali ambil di Android, dan riwayat memakai REST. Token bot hanya dibaca dari environment backend. [Kontrak API](API.md)

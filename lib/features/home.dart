@@ -5,6 +5,7 @@ import '../core/controller.dart';
 import '../core/design.dart';
 import '../data/models.dart';
 import 'monitor.dart';
+import 'support.dart';
 
 class Home extends ConsumerWidget {
   const Home({super.key});
@@ -43,6 +44,8 @@ class Home extends ConsumerWidget {
     return ListView(
       padding: pagePad,
       children: [
+        const SupportButton(),
+        smallGap,
         if (c.config.simulation)
           Center(
             child: ActionChip(

@@ -6,7 +6,7 @@ from collections import defaultdict
 
 import paho.mqtt.client as mqtt
 
-from .telemetry import normalize, utc_now
+from .telemetry import inference_proof, iso_utc, normalize, utc_now
 
 
 log = logging.getLogger(__name__)
@@ -15,15 +15,18 @@ log = logging.getLogger(__name__)
 class Collector:
     """A single writer for live telemetry, independent of connected clients."""
 
-    def __init__(self, settings, store):
+    def __init__(self, settings, store, now=utc_now):
         self.settings = settings
         self.store = store
         self.loop = asyncio.get_running_loop()
         self.subscribers = defaultdict(set)
         self.broker_connected = False
+        self.broker_connected_since = None
+        self.now = now
         self.incoming = asyncio.Queue(maxsize=1000)
         self.tasks = []
         self.mqtt = None
+        self.episodes = None
 
     def broker_status(self, device):
         if any(topic.device_id == device for topic in self.settings.topics.values()):
@@ -48,25 +51,30 @@ class Collector:
         self.subscribers[device].discard(queue)
 
     def set_broker(self, connected):
+        if connected and not self.broker_connected:
+            self.broker_connected_since = self.now()
+        elif not connected:
+            self.broker_connected_since = None
         self.broker_connected = connected
         for device in {topic.device_id for topic in self.settings.topics.values()}:
             self.publish(device, self.connection(device))
 
-    def enqueue(self, row, received_at):
+    def enqueue(self, row, received_at, proof=None):
         if self.incoming.full():
             log.warning('Collector queue full; dropped a telemetry frame')
             return
-        self.incoming.put_nowait((row, received_at))
+        self.incoming.put_nowait((row, received_at, proof))
 
-    async def record(self, row, received_at):
-        await asyncio.to_thread(self.store.ingest, row, received_at)
+    async def record(self, row, received_at, proof=None):
+        observe = self.episodes.ingest if self.episodes else None
+        await asyncio.to_thread(self.store.ingest, row, received_at, observe, proof)
         self.publish(row['device_id'], {**row, 'broker_connected': self.broker_status(row['device_id'])})
 
     async def consume(self):
         while True:
-            row, received_at = await self.incoming.get()
+            row, received_at, proof = await self.incoming.get()
             try:
-                await self.record(row, received_at)
+                await self.record(row, received_at, proof)
             except Exception:
                 log.exception('Failed to persist telemetry')
             finally:
@@ -74,8 +82,22 @@ class Collector:
 
     async def demo(self):
         counter = 0
+        phase_tick = 0
+        fixture_duration = None
         while True:
             counter += 1
+            phase_tick += 1
+            confirmed = False
+            if self.settings.escalation.fixture and self.episodes:
+                try:
+                    settings = await asyncio.to_thread(self.episodes.alerts.read_preferences, self.settings.demo_device)
+                    duration = settings['alert_after_s']
+                    if duration != fixture_duration or phase_tick >= duration + 35:
+                        phase_tick = 0
+                    fixture_duration = duration
+                    confirmed = phase_tick >= 8
+                except Exception:
+                    log.error('Could not load escalation fixture duration')
             received_at = utc_now()
             frame = {
                 'bpm': round(76 + 3 * math.sin(counter / 4), 1),
@@ -87,8 +109,13 @@ class Collector:
                 'ai_confidence': None,
                 'bme_temp': 30.5,
             }
+            if confirmed:
+                frame.update(handler_status='CONFIRMED_PANIC', ai_prediction='Acute_Panic',
+                             quality_contract='fixture-v1', signal_valid=True, bme_ok=True,
+                             prediction_age_ms=0, inference_seq=counter, inferred_at=iso_utc(received_at))
+            proof = inference_proof(frame, 'fixture-v1') if confirmed else None
             row = normalize(frame, self.settings.demo_device, 'simulation', 'demo', received_at)
-            self.enqueue(row, received_at)
+            self.enqueue(row, received_at, proof)
             await asyncio.sleep(1)
 
     async def retain(self):
@@ -132,12 +159,14 @@ class Collector:
                 return
             received_at = utc_now()
             try:
-                row = normalize(json.loads(message.payload), topic.device_id, topic.data_source,
+                raw = json.loads(message.payload)
+                row = normalize(raw, topic.device_id, topic.data_source,
                                 topic.model_status, received_at)
-            except (ValueError, UnicodeError):
+                proof = inference_proof(raw, topic.quality_contract)
+            except (ValueError, UnicodeError, RecursionError):
                 log.warning('Rejected invalid MQTT telemetry')
                 return
-            self.loop.call_soon_threadsafe(self.enqueue, row, received_at)
+            self.loop.call_soon_threadsafe(self.enqueue, row, received_at, proof)
 
         client.on_connect = on_connect
         client.on_subscribe = on_subscribe

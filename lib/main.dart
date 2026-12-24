@@ -12,6 +12,7 @@ import 'features/monitor.dart';
 import 'features/rebalance.dart';
 import 'features/insights.dart';
 import 'features/assistant.dart';
+import 'features/support.dart';
 import 'data/models.dart';
 
 void main() {
@@ -144,6 +145,8 @@ class Shell extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  if (c.api case final api?)
+                    CheckInBanner(key: ObjectKey(api), controller: c, api: api),
                   Expanded(child: views[index]),
                 ],
               ),

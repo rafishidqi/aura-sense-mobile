@@ -8,15 +8,23 @@ from typing import Annotated, Literal
 import anyio
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Path, Query, Response, WebSocket, WebSocketDisconnect
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
 from .assistant import gemini_answer
+from .alerts import Alerts
 from .collector import Collector
 from .config import Settings
+from .episodes import Episodes
+from .escalation_api import mount_escalation
+from .migrate import upgrade
 from .store import Conflict, NotFound, Store
-from .telemetry import ID_PATTERN, valid_id
+from .telegram import Telegram, TelegramWorker
+from .telemetry import ID_PATTERN, utc_now, valid_id
+from .trusted_contacts import ContactBook
 
 
 DeviceQuery = Annotated[str, Query(pattern=ID_PATTERN)]
@@ -56,20 +64,42 @@ class AssistantRequest(DeviceRequest):
         return self
 
 
-def create_app(settings=None):
+def create_app(settings=None, *, transport=None, now=utc_now, run_workers=True):
     settings = settings or Settings.from_env()
 
     @asynccontextmanager
     async def lifespan(app):
         store = Store(settings.database_url, settings.tokens)
-        collector = Collector(settings, store)
+        collector = Collector(settings, store, now=now)
         app.state.store = store
         app.state.collector = collector
+        bot = None
+        tasks = []
         try:
+            upgrade(store.engine)
+            bot = transport or (Telegram(settings.escalation.token, settings.escalation.username)
+                                if settings.escalation.token else None)
+            alerts = app.state.alerts = Alerts(store, settings, bot is not None, now)
+            contacts = app.state.contacts = ContactBook(store, settings, now)
+            episodes = app.state.episodes = Episodes(
+                store, alerts, collector.broker_status, lambda: collector.broker_connected_since, now)
+            collector.episodes = episodes
+            worker = app.state.telegram = TelegramWorker(store, settings, alerts, episodes, contacts, bot, now)
             collector.start()
+            if run_workers:
+                tasks.append(asyncio.create_task(worker.run_engine()))
+                if bot:
+                    tasks.append(asyncio.create_task(worker.run_dispatch()))
+                    if settings.escalation.update_mode == 'polling':
+                        tasks.append(asyncio.create_task(worker.poll()))
             yield
         finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await collector.close()
+            if bot and transport is None:
+                await bot.close()
             store.close()
 
     app = FastAPI(title='AURA-Sense API', version='1.0.0', lifespan=lifespan)
@@ -94,6 +124,12 @@ def create_app(settings=None):
     async def conflict(request, error):
         return JSONResponse(status_code=409, content={'detail': str(error)})
 
+    @app.exception_handler(RequestValidationError)
+    async def validation(request, error):
+        if request.url.path.startswith(('/v1/trusted-contacts', '/v1/escalation', '/v1/episodes', '/v1/alerts')):
+            return JSONResponse(status_code=422, content={'detail': 'Input tidak valid. Periksa kembali isian.'})
+        return await request_validation_exception_handler(request, error)
+
     @app.get('/health')
     def health():
         return {'status': 'ok'}
@@ -106,8 +142,7 @@ def create_app(settings=None):
             return Response(status_code=204)
         return {**row, 'broker_connected': app.state.collector.broker_status(device_id)}
 
-    @app.websocket('/v1/telemetry/live')
-    async def live(socket: WebSocket):
+    def websocket_device(socket):
         device = socket.query_params.get('device_id')
         origin = socket.headers.get('origin')
         authorization = socket.headers.get('authorization')
@@ -123,10 +158,15 @@ def create_app(settings=None):
                 selected = 'aura.v1'
             except (ValueError, binascii.Error):
                 pass
+        if not valid_id(device) or (origin is not None and origin not in settings.origins):
+            raise HTTPException(403)
+        authorize(device, authorization)
+        return device, selected
+
+    @app.websocket('/v1/telemetry/live')
+    async def live(socket: WebSocket):
         try:
-            if not valid_id(device) or (origin is not None and origin not in settings.origins):
-                raise HTTPException(403)
-            authorize(device, authorization)
+            device, selected = websocket_device(socket)
         except HTTPException:
             await socket.close(code=1008)
             return
@@ -210,4 +250,5 @@ def create_app(settings=None):
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise HTTPException(502, 'Assistant temporarily unavailable')
 
+    mount_escalation(app, settings, authorize, websocket_device)
     return app

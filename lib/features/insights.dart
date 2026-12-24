@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/gateway.dart';
 import 'monitor.dart';
 import 'assistant.dart';
+import 'alert_history.dart';
 
 String sessionKind(Session s) => switch (s.source) {
   'simulation' => 'SIMULASI',
@@ -69,6 +70,14 @@ class _InsightsState extends ConsumerState<Insights> {
             icon: const Icon(Icons.auto_awesome_outlined),
             label: const Text('Asisten Gemini'),
           ),
+          if (c.api case final api?) ...[
+            smallGap,
+            OutlinedButton.icon(
+              onPressed: () => alertHistoryPage(context, api),
+              icon: const Icon(Icons.volunteer_activism_outlined),
+              label: const Text('Riwayat bantuan'),
+            ),
+          ],
           gap,
           if (c.loadingHistory) const LinearProgressIndicator(),
           if (c.historyError != null) ...[

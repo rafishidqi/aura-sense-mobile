@@ -52,5 +52,6 @@ app.*.map.json
 __pycache__/
 .pytest_cache/
 backend/.env
+.env
 backend/*.sqlite3
 backend/*.sqlite3-*

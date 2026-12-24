@@ -152,6 +152,66 @@ class Vault {
       return;
     }
   }
+
+  Future<Json?> supportLocation() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      final snapshot = await _channel.invokeMapMethod<String, dynamic>(
+        'supportLocation',
+      );
+      if (snapshot == null) return null;
+      final captured = snapshot.remove('captured_ms') as int;
+      return {
+        ...snapshot,
+        'captured_at': DateTime.fromMillisecondsSinceEpoch(
+          captured,
+          isUtc: true,
+        ).toIso8601String(),
+      };
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<bool> shareInvitation(String url) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('shareInvitation', {'url': url}) ??
+        false;
+  }
+
+  Future<bool> dialSupport(String? phone) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('dialSupport', {'phone': phone}) ??
+        false;
+  }
+
+  Future<Json?> readSupportPhone(Settings scope) async {
+    final raw = await _storage.read(key: 'support-phone-${historyKey(scope)}');
+    if (raw == null) return null;
+    final item = jsonDecode(raw) as Json;
+    final expiry = DateTime.tryParse(item['expires_at'] as String);
+    if (expiry != null && expiry.isAfter(DateTime.now())) return item;
+    await writeSupportPhone(scope, null);
+    return null;
+  }
+
+  Future<void> writeSupportPhone(Settings scope, Json? contact) async {
+    final key = 'support-phone-${historyKey(scope)}';
+    if (contact == null || contact['phone'] == null) {
+      await _storage.delete(key: key);
+    } else {
+      await _storage.write(
+        key: key,
+        value: jsonEncode({
+          'display_name': contact['display_name'],
+          'phone': contact['phone'],
+          'expires_at': DateTime.now()
+              .add(const Duration(days: 1))
+              .toIso8601String(),
+        }),
+      );
+    }
+  }
 }
 
 class Api {
@@ -186,8 +246,13 @@ class Api {
     return result.data;
   }
 
-  Future<WebSocketChannel> connect() async {
-    final url = Uri.parse('${_dio.options.baseUrl}/v1/telemetry/live');
+  Future<WebSocketChannel> connect() => _open('/v1/telemetry/live');
+
+  Future<WebSocketChannel> supportEvents() =>
+      _open('/v1/events/live', timeout: const Duration(seconds: 7));
+
+  Future<WebSocketChannel> _open(String path, {Duration? timeout}) async {
+    final url = Uri.parse('${_dio.options.baseUrl}$path');
     final socket = openSocket(
       url.replace(
         scheme: url.scheme == 'https' ? 'wss' : 'ws',
@@ -195,8 +260,31 @@ class Api {
       ),
       config.token,
     );
-    await socket.ready;
+    try {
+      await (timeout == null ? socket.ready : socket.ready.timeout(timeout));
+    } catch (_) {
+      if (timeout != null) unawaited(socket.sink.close());
+      rethrow;
+    }
     return socket;
+  }
+
+  Future<Json> support(
+    String path, {
+    String method = 'GET',
+    Json? body,
+    Map<String, dynamic> parameters = const {},
+  }) async {
+    final hasBody = method == 'POST' || method == 'PATCH';
+    final result = await _dio.request(
+      '/v1/$path',
+      options: Options(method: method),
+      queryParameters: hasBody ? null : {...query, ...parameters},
+      data: hasBody ? {...?body, ...query} : null,
+    );
+    if (result.statusCode == 204) return {};
+    if (result.data is! Json) throw const FormatException();
+    return result.data;
   }
 
   Session _session(dynamic j, {bool detail = false}) {

@@ -2,6 +2,7 @@ import 'dart:async';
 import '../core/material.dart';
 import '../core/design.dart';
 import '../data/models.dart';
+import 'support.dart';
 
 class Rebalance extends StatefulWidget {
   const Rebalance({super.key});
@@ -61,6 +62,8 @@ class _RebalanceState extends State<Rebalance> with WidgetsBindingObserver {
       padding: pagePad,
       children: [
         const Text('Rebalance', style: title),
+        smallGap,
+        const SupportButton(),
         smallGap,
         const Note('Panduan visual mandiri. Kamu bisa berhenti kapan saja.'),
         Center(

@@ -69,3 +69,28 @@ Contoh fiktif ini menunjukkan bentuk pesan. Gunakan waktu baru yang disinkronkan
 - Status broker dapat dikirim terpisah sebagai `{"type":"connection","broker_connected":false}`. Setelah lebih dari 10 detik tanpa pembacaan, UI menandai data tertunda. Saat koneksi jaringan terputus, klien mencoba ulang dengan jeda 1, 2, 4, 8, 16, lalu maksimal 30 detik. Buffer menampung 600 pembacaan. Stream disambungkan setelah GET latest berhasil, termasuk respons 204.
 
 Contoh yang dapat dieksekusi tersedia dalam [test/api_test.dart](../test/api_test.dart). Untuk mengubah bentuk request atau respons, edit [gateway.dart](../lib/data/gateway.dart) dan [models.dart](../lib/data/models.dart) serta sesuaikan tesnya.
+
+## Kontak terpercaya dan bantuan
+
+Route berikut memakai bearer yang sama. Kirim `device_id` pada query GET/DELETE atau pada body POST/PATCH. Respons history dan detail menyertakan status tiap bagian dan waktu konfirmasi, tanpa ID chat atau koordinat. Scope pemilik pada MVP mengikuti kredensial perangkat yang ada.
+
+| Metode | Route | Operasi |
+|---|---|---|
+| GET | `/v1/trusted-contacts` | Daftar kontak dalam `items` |
+| POST | `/v1/trusted-contacts/invitations` | Buat undangan dengan `display_name`, `inviter_name`, dan `phone` opsional |
+| POST | `/v1/trusted-contacts/{id}/invitation` | Ganti tautan pending |
+| PATCH / DELETE | `/v1/trusted-contacts/{id}` | Edit nama/telepon, tetapkan `is_primary: true`, atau cabut |
+| POST | `/v1/trusted-contacts/{id}/test` | Minta TEST eksplisit, 202 |
+| GET / PATCH | `/v1/escalation/settings` | Preferensi `auto_enabled`, `location_enabled`, `allow_unanswered`, `include_secondary`, `panic_duration_minutes`; respons menyertakan kemampuan dan waktu efektif |
+| GET | `/v1/episodes/active` | `{"episode": null}` atau episode aktif dan deadline UTC dari backend |
+| POST | `/v1/episodes/{id}/check-in` | `decision` berupa `presented`, `feeling_better`, `canceled`, `help_requested` atau `arm_test` |
+| WS | `/v1/events/live` | Event `{"type":"episode","episode":...}` pada perubahan. Auth sama seperti WebSocket telemetri |
+| POST | `/v1/alerts` | SOS manual, 202, `contact_ids` opsional atau kontak utama |
+| POST | `/v1/alerts/{id}/cancel` | Batalkan bagian yang masih mengantre dan kembalikan status aktual |
+| GET | `/v1/alerts` | `items` dan `next_offset`. Default `limit=20`, maksimal 50 |
+| GET | `/v1/alerts/{id}` | Detail percobaan pesan dan lokasi, termasuk waktu acknowledgment |
+| POST | `/v1/webhooks/telegram` | Update Telegram hanya pada mode webhook dengan header secret, 204 |
+
+POST SOS/TEST memerlukan `confirmed: true` serta `idempotency_key` sepanjang 8–64 karakter alfanumerik, tanda hubung, atau garis bawah. Pakai kembali kunci yang sama untuk percobaan ulang permintaan. Permintaan menerima `include_location: true` dan `location` opsional berisi `latitude`, `longitude`, `accuracy_m`, `captured_at` dan `source: "phone"`. Snapshot tidak valid atau lama dilewati. `help_requested` membawa body SOS di dalam `alert` dan pilihan penerima opsional pada `contact_ids` di luar objek tersebut. `arm_test` memerlukan `test_confirmed: true` pada check-in fixture aktif. Untuk perangkat simulasi biasa, gunakan endpoint TEST kontak. Status delivery yang dapat dikembalikan adalah `queued`, `dispatching`, `api_accepted`, `failed`, `uncertain`, `canceled`, `acknowledged`, dan `simulated`. Pembacaan MQTT pada `/v1/telemetry/live` tetap memakai bentuk V3.
+
+`panic_duration_minutes` menerima bilangan bulat 1–30 atau `null` untuk kembali ke konfigurasi server. `threshold_s` adalah waktu check-in mulai muncul, `checkin_timeout_s` adalah jendela respons, dan `alert_after_s` adalah waktu efektif sampai pengiriman otomatis dapat dimulai. Permintaan manual atau TEST yang telah dikonfirmasi langsung siap diklaim worker.

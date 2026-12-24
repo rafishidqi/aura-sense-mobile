@@ -32,6 +32,24 @@ def number(value):
     return None
 
 
+def inference_proof(raw, contract):
+    if not contract or raw.get('quality_contract') != contract:
+        return None
+    age = number(raw.get('prediction_age_ms'))
+    sequence = raw.get('inference_seq')
+    if (raw.get('signal_valid') is not True or raw.get('bme_ok') is not True
+            or age is None or not 0 <= age <= 2000
+            or type(sequence) is not int or not 0 <= sequence < 2**63):
+        return None
+    try:
+        inferred = datetime.fromisoformat(raw.get('inferred_at'))
+        if inferred.utcoffset() is not None:
+            return (sequence, inferred.astimezone(timezone.utc))
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return None
+
+
 def normalize(raw, device_id, data_source, model_status, received_at):
     """Validate sensor data and attach trusted collector metadata."""
     if not isinstance(raw, dict) or raw.get('retained') is True or raw.get('retain') is True:

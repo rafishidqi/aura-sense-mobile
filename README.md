@@ -26,9 +26,18 @@ Untuk pengembangan UI offline, pilih **Simulasi**. Ganti skenario di Monitor. Ti
 | [app_test.dart](test/app_test.dart) | Onboarding, navigasi, sesi, Rebalance, tema dan layout 320 × 640 pada skala teks 1,45 |
 | [assistant_test.dart](test/assistant_test.dart) | Persetujuan per permintaan, pembatalan dan kegagalan asisten |
 | [cache_test.dart](test/cache_test.dart) | Riwayat dan detail offline, isolasi scope, invalidasi setelah penghapusan dan penolakan akses |
+| [support_test.dart](test/support_test.dart) | Konfirmasi SOS dan TEST, lokasi opsional, check-in foreground serta status bantuan |
 
 Tes otomatis menggunakan data buatan. Tes 1.800 sampel mempercepat waktu dan tidak mengukur performa perangkat selama 30 menit. Uji integrasi dengan collector, ESP32, PostgreSQL dan dashboard sebenarnya masih diperlukan. Verifikasi juga notifikasi, penyimpanan aman, dan pemilih CSV pada Android fisik. Konfigurasi penandatanganan release masih memakai kunci debug untuk pengujian internal.
 
 Flutter mendukung Android dan preview Chrome (`flutter run -d chrome --web-port=8080`). Backend Stage 4 tersedia di [backend/](backend/README.md), termasuk FastAPI, PostgreSQL, collector MQTT, dan generator simulasi server. Font [Plus Jakarta Sans](assets/fonts/OFL.txt) tersedia lokal. Jangan commit token, keystore atau `local.properties`.
 
 Asisten Gemini dapat dibuka dari app bar atau Insights. Konfigurasi `AURA_GEMINI_API_KEY` berada pada `backend/.env`. Gunakan konteks live atau sesi selesai, lalu pilih ringkasan, grounding atau tuliskan pertanyaan. Aplikasi meminta persetujuan pada setiap pengiriman.
+
+## Kontak terpercaya
+
+Buka **Pengaturan → Kontak terpercaya** untuk mengundang kontak, memilih kontak utama, atau mengirim pesan bertanda TEST. Penerima mengonfirmasi di chat pribadi bot. **Minta bantuan** tersedia di Home dan Rebalance, termasuk ketika sensor sedang offline. Pantau status pesan dan konfirmasi kontak di **Insights → Riwayat bantuan**. Pada Android, nomor kontak utama yang diberikan pengguna dapat tersimpan dalam penyimpanan aman HP selama maksimal 24 jam untuk panggilan manual saat offline. Nomor berasal dari cache sampai aplikasi berhasil menyinkronkan kontak kembali.
+
+Eskalasi hardware nonaktif secara default. Fixture check-in memungkinkan alur simulasi dan hanya mengirim Telegram setelah pengguna mengizinkan TEST pada episode tertentu. Lokasi opsional tersedia sebagai snapshot foreground Android per permintaan manual atau TEST. Konfigurasi PostgreSQL, bot, migrasi, dan langkah uji tersedia di [README backend](backend/README.md).
+
+Atur **Durasi panik untuk eskalasi** dalam rentang 1–30 menit di Kontak terpercaya. Setelah eskalasi diaktifkan, check-in muncul menjelang batas durasi. **Minta bantuan** membuka konfirmasi untuk segera mengirim SOS pada perangkat hardware atau pesan TEST pada simulasi server. Membiarkan lokasi kosong menghindari waktu pengambilan snapshot.

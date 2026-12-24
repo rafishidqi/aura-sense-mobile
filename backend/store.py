@@ -46,7 +46,7 @@ class Conflict(Exception):
 
 class Store:
     def __init__(self, database_url, device_ids):
-        options = {'pool_pre_ping': True}
+        options = {'pool_pre_ping': True, 'hide_parameters': True}
         if database_url.startswith('sqlite'):
             options['connect_args'] = {'check_same_thread': False}
             if database_url.endswith(':memory:'):
@@ -105,7 +105,7 @@ class Store:
             ))
         return result
 
-    def ingest(self, row, received_at):
+    def ingest(self, row, received_at, observe=None, proof=None):
         device = row['device_id']
         with self.transaction(device) as db:
             # Include a delayed collector write only if its reception time falls in the session.
@@ -119,6 +119,9 @@ class Store:
                                               received_at=received_at, payload=row))
             if item and item['model_status'] == 'real' and row['model_status'] != 'real':
                 db.execute(update(sessions).where(sessions.c.id == session_id).values(model_status='demo'))
+            if observe:
+                # A delivery claim must observe the same episode state as the committed telemetry.
+                observe(db, row, received_at, proof, session_id)
 
     def latest(self, device):
         with self.transaction(device) as db:

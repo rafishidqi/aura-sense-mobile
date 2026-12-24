@@ -4,6 +4,7 @@ import '../core/design.dart';
 import '../core/controller.dart';
 import '../data/gateway.dart';
 import '../data/models.dart';
+import 'trusted_contacts.dart';
 
 Future<void> settingsPage(BuildContext context) => Navigator.of(
   context,
@@ -266,6 +267,17 @@ class _SetupState extends ConsumerState<Setup> {
                   ),
                   gap,
                   const Text('Privasi dan data', style: heading),
+                  smallGap,
+                  OutlinedButton.icon(
+                    onPressed: working
+                        ? null
+                        : () => trustedContactsPage(
+                            context,
+                            ref.read(auraProvider),
+                          ),
+                    icon: const Icon(Icons.people_outline),
+                    label: const Text('Kontak terpercaya'),
+                  ),
                   smallGap,
                   const Note(
                     'Riwayat perangkat dikelola server dan salinan terakhir disimpan secara lokal untuk akses offline. Hapus sesi melalui Insights. Asisten menerima ringkasan setelah kamu setuju.',
